@@ -19,7 +19,7 @@ import (
 func cmdInit(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
-	onlyPrompt := fs.Bool("prompt", false, "write the prompt files and leave the connection settings alone")
+	onlyPrompt := fs.Bool("prompts", false, "write the prompt files to your config path")
 	force := fs.Bool("force", false, "overwrite files that already exist")
 	quiet := fs.Bool("no-ask", false, "take the flags and the file as they are, ask nothing")
 	if err := fs.Parse(args); err != nil {
@@ -94,7 +94,7 @@ func cmdInit(ctx context.Context, args []string) error {
 
 func initPrompts(endpoint *endpointFlags, force bool) error {
 	if endpoint.over() != (config.Model{}) {
-		return errors.New("init -prompt writes the prompt files only: drop the endpoint flags, or run init without -prompt")
+		return errors.New("init -prompts writes the prompt files only")
 	}
 
 	refused := false

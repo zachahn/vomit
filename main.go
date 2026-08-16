@@ -20,14 +20,14 @@ import (
 const usageTemplate = `vomit translates Claude's token vomit into English.
 
 usage:
-  vomit list                   list sessions, most recent first
-  vomit tail                   translate the most recent session, then follow it
-  vomit tail <session-id>      translate that whole session, then follow it
+  vomit list                   list sessions, ordered by recency
+  vomit tail                   translate and follow the most recent session
+  vomit tail <session-id>      translate and follow the specified session
+  vomit init                   configure model connection details
+  vomit init -prompts          configure your own prompts
+  vomit version                print the version
   vomit rewrite pr             rewrite a pull request description from stdin
   vomit rewrite title          rewrite a pull request title from stdin
-  vomit init                   configure model connection details
-  vomit init -prompt           write the prompt files so you can edit them
-  vomit version                print the version
 
 run "vomit <command> -h" for more information about a given command
 
