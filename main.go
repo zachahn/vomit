@@ -23,7 +23,6 @@ usage:
   vomit list                   list sessions, most recent first
   vomit tail                   translate the most recent session, then follow it
   vomit tail <session-id>      translate that whole session, then follow it
-  vomit message                translate stdin to stdout
   vomit rewrite pr             rewrite a pull request description from stdin
   vomit rewrite title          rewrite a pull request title from stdin
   vomit init                   configure model connection details
@@ -58,8 +57,6 @@ func main() {
 		err = cmdList(os.Args[2:])
 	case "tail":
 		err = cmdTail(ctx, os.Args[2:])
-	case "message":
-		err = cmdMessage(ctx, os.Args[2:])
 	case "rewrite":
 		err = cmdRewrite(ctx, os.Args[2:])
 	case "init":
