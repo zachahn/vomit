@@ -36,7 +36,7 @@ func cmdMessage(ctx context.Context, args []string) error {
 	defer out.Flush()
 	body := prose{w: out}
 
-	prompt, _ := config.Prompt()
+	prompt, _ := config.SessionPrompt.Read()
 	err = client.Chat(ctx, prompt, string(in), body.write)
 	body.end()
 	return err

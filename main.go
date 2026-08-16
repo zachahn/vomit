@@ -23,8 +23,10 @@ usage:
   vomit list                   list sessions, most recent first
   vomit tail <session-id>      translate the whole session, then follow it
   vomit message                translate stdin to stdout
+  vomit rewrite pr             rewrite a pull request description from stdin
+  vomit rewrite title          rewrite a pull request title from stdin
   vomit init                   configure model connection details
-  vomit init -prompt           configure your own prompt
+  vomit init -prompt           write the prompt files so you can edit them
   vomit version                print the version
 
 run "vomit <command> -h" for the flags of a command.
@@ -57,6 +59,8 @@ func main() {
 		err = cmdTail(ctx, os.Args[2:])
 	case "message":
 		err = cmdMessage(ctx, os.Args[2:])
+	case "rewrite":
+		err = cmdRewrite(ctx, os.Args[2:])
 	case "init":
 		err = cmdInit(ctx, os.Args[2:])
 	case "version", "-v", "--version":

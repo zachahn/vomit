@@ -1,7 +1,8 @@
 BIN = "vomit"
 LDFLAGS = "-s -w"
-PROMPT = File.join(Dir.home, ".config", "vomit", "PROMPT.md")
-EMBEDDED = "internal/config/prompt.md"
+PROMPTS = %w[session rewrite-pr rewrite-title]
+CONFIG_DIR = File.join(Dir.home, ".config", "vomit")
+EMBED_DIR = "internal/config"
 VERSION_FILE = "version.go"
 VERSION_LINE = /^const version = ".*"$/
 
@@ -63,15 +64,22 @@ task :tidy do
   sh "go mod tidy"
 end
 
-desc "copy #{PROMPT} over the embedded prompt"
+desc "copy the prompts in #{CONFIG_DIR} over the embedded ones"
 task :pull do
-  abort "nothing to copy from #{PROMPT}; run: #{BIN} init -prompt" unless File.size?(PROMPT)
+  copied = PROMPTS.filter_map do |name|
+    mine = File.join(CONFIG_DIR, "#{name}.md")
+    next unless File.size?(mine)
 
-  cp PROMPT, EMBEDDED
-  if system("git diff --quiet -- #{EMBEDDED}")
-    puts "#{EMBEDDED} already matches #{PROMPT}"
+    embedded = File.join(EMBED_DIR, "#{name}.md")
+    cp mine, embedded
+    embedded
+  end
+  abort "nothing to copy from #{CONFIG_DIR}; run: #{BIN} init -prompt" if copied.empty?
+
+  if system("git diff --quiet -- #{copied.join(" ")}")
+    puts "the embedded prompts already match #{CONFIG_DIR}"
   else
-    sh "git diff --stat -- #{EMBEDDED}"
+    sh "git diff --stat -- #{copied.join(" ")}"
   end
 end
 

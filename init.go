@@ -19,7 +19,7 @@ import (
 func cmdInit(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
-	onlyPrompt := fs.Bool("prompt", false, "write PROMPT.md and leave the connection settings alone")
+	onlyPrompt := fs.Bool("prompt", false, "write the prompt files and leave the connection settings alone")
 	force := fs.Bool("force", false, "overwrite files that already exist")
 	quiet := fs.Bool("no-ask", false, "take the flags and the file as they are, ask nothing")
 	if err := fs.Parse(args); err != nil {
@@ -27,7 +27,7 @@ func cmdInit(ctx context.Context, args []string) error {
 	}
 
 	if *onlyPrompt {
-		return initPrompt(endpoint, *force)
+		return initPrompts(endpoint, *force)
 	}
 
 	current, _, err := config.LoadModel()
@@ -92,20 +92,28 @@ func cmdInit(ctx context.Context, args []string) error {
 	return nil
 }
 
-func initPrompt(endpoint *endpointFlags, force bool) error {
+func initPrompts(endpoint *endpointFlags, force bool) error {
 	if endpoint.over() != (config.Model{}) {
-		return errors.New("init -prompt writes PROMPT.md only: drop the endpoint flags, or run init without -prompt")
+		return errors.New("init -prompt writes the prompt files only: drop the endpoint flags, or run init without -prompt")
 	}
 
-	path, err := config.WritePrompt(force)
-	if errors.Is(err, config.ErrExists) {
-		fmt.Fprintf(os.Stderr, "vomit: %v (pass -force to overwrite)\n", err)
+	refused := false
+	for _, p := range config.Prompts() {
+		path, err := p.Write(force)
+		switch {
+		case errors.Is(err, config.ErrExists):
+			fmt.Fprintf(os.Stderr, "vomit: %v (pass -force to overwrite)\n", err)
+			refused = true
+		case err != nil:
+			return err
+		default:
+			fmt.Printf("wrote %s\n", path)
+		}
+	}
+	if refused {
 		return errQuiet
 	}
-	if err != nil {
-		return err
-	}
-	fmt.Printf("wrote %s\nedit it to change how the model reads a turn\n", path)
+	fmt.Println("\nedit these to change how the model rewrites each kind of text")
 	return nil
 }
 

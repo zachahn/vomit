@@ -12,13 +12,56 @@ import (
 	"github.com/zachahn/vomit/internal/llm"
 )
 
-//go:embed prompt.md
-var embeddedPrompt string
+//go:embed session.md
+var sessionPrompt string
 
-const (
-	PromptFileName = "PROMPT.md"
-	ModelFileName  = "model.json"
+//go:embed rewrite-pr.md
+var rewritePRPrompt string
+
+//go:embed rewrite-title.md
+var rewriteTitlePrompt string
+
+const ModelFileName = "model.json"
+
+type Prompt struct {
+	Name     string
+	Embedded string
+}
+
+var (
+	SessionPrompt = Prompt{Name: "session", Embedded: sessionPrompt}
+
+	RewritePRPrompt = Prompt{Name: "rewrite-pr", Embedded: rewritePRPrompt}
+
+	RewriteTitlePrompt = Prompt{Name: "rewrite-title", Embedded: rewriteTitlePrompt}
 )
+
+func Prompts() []Prompt {
+	return []Prompt{SessionPrompt, RewritePRPrompt, RewriteTitlePrompt}
+}
+
+func (p Prompt) FileName() string { return p.Name + ".md" }
+
+func (p Prompt) Path() (string, error) { return pathTo(p.FileName()) }
+
+func (p Prompt) Read() (string, string) {
+	path, err := p.Path()
+	if err != nil {
+		return p.Embedded, "embedded"
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return p.Embedded, "embedded"
+	}
+	if strings.TrimSpace(string(body)) == "" {
+		return p.Embedded, "embedded"
+	}
+	return string(body), path
+}
+
+func (p Prompt) Write(force bool) (string, error) {
+	return write(p.FileName(), []byte(p.Embedded), 0o644, force)
+}
 
 type Model struct {
 	BaseURL string `json:"base_url"`
@@ -89,26 +132,7 @@ func pathTo(name string) (string, error) {
 	return filepath.Join(dir, name), nil
 }
 
-func PromptPath() (string, error) { return pathTo(PromptFileName) }
-
 func ModelPath() (string, error) { return pathTo(ModelFileName) }
-
-func Prompt() (string, string) {
-	path, err := PromptPath()
-	if err != nil {
-		return embeddedPrompt, "embedded"
-	}
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return embeddedPrompt, "embedded"
-	}
-	if strings.TrimSpace(string(body)) == "" {
-		return embeddedPrompt, "embedded"
-	}
-	return string(body), path
-}
-
-func EmbeddedPrompt() string { return embeddedPrompt }
 
 func LoadModel() (Model, string, error) {
 	var m Model
@@ -191,10 +215,6 @@ func WriteModel(m Model, force bool) (string, error) {
 		return "", err
 	}
 	return write(ModelFileName, append(body, '\n'), 0o600, force)
-}
-
-func WritePrompt(force bool) (string, error) {
-	return write(PromptFileName, []byte(embeddedPrompt), 0o644, force)
 }
 
 func write(name string, body []byte, mode os.FileMode, force bool) (string, error) {

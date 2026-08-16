@@ -37,7 +37,7 @@ func cmdTail(ctx context.Context, args []string) error {
 		return err
 	}
 
-	prompt, source := config.Prompt()
+	prompt, source := config.SessionPrompt.Read()
 
 	entries, offset, err := session.ReadAll(sess.Path)
 	if err != nil {

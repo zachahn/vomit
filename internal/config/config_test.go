@@ -20,7 +20,7 @@ func xdg(t *testing.T) string {
 	return filepath.Join(base, "vomit")
 }
 
-func TestWriteModelLeavesThePromptAlone(t *testing.T) {
+func TestWriteModelLeavesThePromptsAlone(t *testing.T) {
 	dir := xdg(t)
 
 	path, err := WriteModel(testModel(), false)
@@ -30,23 +30,51 @@ func TestWriteModelLeavesThePromptAlone(t *testing.T) {
 	if want := filepath.Join(dir, ModelFileName); path != want {
 		t.Errorf("wrote %s, want %s", path, want)
 	}
-	if _, err := os.Stat(filepath.Join(dir, PromptFileName)); !os.IsNotExist(err) {
-		t.Errorf("%s: %v, want no prompt file", PromptFileName, err)
+	for _, p := range Prompts() {
+		if _, err := os.Stat(filepath.Join(dir, p.FileName())); !os.IsNotExist(err) {
+			t.Errorf("%s: %v, want no prompt file", p.FileName(), err)
+		}
+	}
+}
+
+func TestEveryPromptHasItsOwnFileAndBody(t *testing.T) {
+	seen := map[string]bool{}
+	bodies := map[string]string{}
+	for _, p := range Prompts() {
+		if p.Name == "" || p.Embedded == "" {
+			t.Errorf("%+v: a prompt needs a name and a body", p)
+			continue
+		}
+		if seen[p.FileName()] {
+			t.Errorf("%s: two prompts want the same file", p.FileName())
+		}
+		seen[p.FileName()] = true
+		if other, clash := bodies[p.Embedded]; clash {
+			t.Errorf("%s and %s embed the same body", p.Name, other)
+		}
+		bodies[p.Embedded] = p.Name
+	}
+	for _, want := range []string{"session.md", "rewrite-pr.md", "rewrite-title.md"} {
+		if !seen[want] {
+			t.Errorf("no prompt writes %s", want)
+		}
 	}
 }
 
 func TestWritePromptLeavesTheEndpointAlone(t *testing.T) {
 	dir := xdg(t)
 
-	path, err := WritePrompt(false)
-	if err != nil {
-		t.Fatalf("WritePrompt: %v", err)
-	}
-	if want := filepath.Join(dir, PromptFileName); path != want {
-		t.Errorf("wrote %s, want %s", path, want)
-	}
-	if body, _ := os.ReadFile(path); string(body) != EmbeddedPrompt() {
-		t.Error("the file is not the embedded prompt")
+	for _, p := range Prompts() {
+		path, err := p.Write(false)
+		if err != nil {
+			t.Fatalf("%s Write: %v", p.Name, err)
+		}
+		if want := filepath.Join(dir, p.FileName()); path != want {
+			t.Errorf("wrote %s, want %s", path, want)
+		}
+		if body, _ := os.ReadFile(path); string(body) != p.Embedded {
+			t.Errorf("%s is not the embedded prompt", path)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, ModelFileName)); !os.IsNotExist(err) {
 		t.Errorf("%s: %v, want no model file", ModelFileName, err)
@@ -56,30 +84,30 @@ func TestWritePromptLeavesTheEndpointAlone(t *testing.T) {
 func TestWritePromptRefusesOverwrite(t *testing.T) {
 	dir := xdg(t)
 
-	prompt := filepath.Join(dir, PromptFileName)
-	if _, err := WritePrompt(false); err != nil {
-		t.Fatalf("first WritePrompt: %v", err)
+	prompt := filepath.Join(dir, SessionPrompt.FileName())
+	if _, err := SessionPrompt.Write(false); err != nil {
+		t.Fatalf("first Write: %v", err)
 	}
 	if err := os.WriteFile(prompt, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	path, err := WritePrompt(false)
+	path, err := SessionPrompt.Write(false)
 	if !errors.Is(err, ErrExists) {
-		t.Fatalf("second WritePrompt: %v, want ErrExists", err)
+		t.Fatalf("second Write: %v, want ErrExists", err)
 	}
 	if path != "" {
 		t.Errorf("wrote %s, want nothing", path)
 	}
 	if body, _ := os.ReadFile(prompt); string(body) != "mine" {
-		t.Error("WritePrompt overwrote the file without force")
+		t.Error("Write overwrote the file without force")
 	}
 
-	if _, err := WritePrompt(true); err != nil {
-		t.Fatalf("forced WritePrompt: %v", err)
+	if _, err := SessionPrompt.Write(true); err != nil {
+		t.Fatalf("forced Write: %v", err)
 	}
-	if body, _ := os.ReadFile(prompt); string(body) != EmbeddedPrompt() {
-		t.Error("forced WritePrompt did not restore the embedded prompt")
+	if body, _ := os.ReadFile(prompt); string(body) != SessionPrompt.Embedded {
+		t.Error("forced Write did not restore the embedded prompt")
 	}
 }
 
@@ -299,24 +327,42 @@ func TestWriteModelWritesReadableJSON(t *testing.T) {
 func TestPromptPrefersConfigFile(t *testing.T) {
 	dir := xdg(t)
 
-	body, source := Prompt()
-	if body != EmbeddedPrompt() || source != "embedded" {
-		t.Errorf("with no file: source = %q", source)
-	}
+	for _, p := range Prompts() {
+		body, source := p.Read()
+		if body != p.Embedded || source != "embedded" {
+			t.Errorf("%s with no file: source = %q", p.Name, source)
+		}
 
-	if _, err := WritePrompt(false); err != nil {
+		if _, err := p.Write(false); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, p.FileName())
+		if err := os.WriteFile(path, []byte("custom "+p.Name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		body, source = p.Read()
+		if body != "custom "+p.Name {
+			t.Errorf("%s body = %q", p.Name, body)
+		}
+		if source != path {
+			t.Errorf("%s source = %q, want %q", p.Name, source, path)
+		}
+	}
+}
+
+func TestAnEmptyPromptFileFallsBackToTheEmbeddedOne(t *testing.T) {
+	dir := xdg(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, PromptFileName)
-	if err := os.WriteFile(path, []byte("custom directive"), 0o644); err != nil {
+	path := filepath.Join(dir, RewritePRPrompt.FileName())
+	if err := os.WriteFile(path, []byte("  \n\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	body, source = Prompt()
-	if body != "custom directive" {
-		t.Errorf("body = %q", body)
-	}
-	if source != path {
-		t.Errorf("source = %q, want %q", source, path)
+	body, source := RewritePRPrompt.Read()
+	if body != RewritePRPrompt.Embedded || source != "embedded" {
+		t.Errorf("source = %q, want the embedded prompt", source)
 	}
 }
