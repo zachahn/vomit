@@ -17,7 +17,7 @@ import (
 	"github.com/zachahn/vomit/internal/llm"
 )
 
-const usageTemplate = `vomit translates Claude Code token vomit into English.
+const usageTemplate = `vomit translates Claude's token vomit into English.
 
 usage:
   vomit list                   list sessions, most recent first
@@ -29,7 +29,7 @@ usage:
   vomit init -prompt           write the prompt files so you can edit them
   vomit version                print the version
 
-run "vomit <command> -h" for the flags of a command.
+run "vomit <command> -h" for more information about a given command
 
 config directory: %s
 `

@@ -1,21 +1,20 @@
 # Vomit
 
-Vomit turns Claude's mess of tokens into something that resembles English by forwarding its messages to a local LLM.
-
-Fully local, zero dependencies. Let Claude be the Claude it's trained to be. We can't change it.
+Vomit converts Claude's token vomit into English by piping it through a local LLM. It's fully local (no telemetry) and has no external dependencies.
 
 ## Install
 
 ```sh
 go install github.com/zachahn/vomit@latest
+vomit init
 ```
 
 ## Usage
 
-* `vomit help`. This doc might be out of date, the help docs are probably better
-* `vomit init`. Set up a connection details for the local LLM
+* `vomit init`. Set up connection details for the local LLM
 * `vomit list`. List Claude session identifiers
-* `vomit tail <session_identifier>`.
+* `vomit tail [<session_identifier>]`. Translate Claude's tokens for the specified session, or follow the latest one
+* `vomit help`. See for more commands
 
 This should work with:
 
