@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseSkipsBookkeeping(t *testing.T) {
@@ -286,5 +287,50 @@ func TestProjectDirKeepsTheNameWhenNothingMatches(t *testing.T) {
 	name := "-nowhere-such-path"
 	if got := unescapeProjectDir(name); got != name {
 		t.Errorf("unescapeProjectDir(%q) = %q, want the name back", name, got)
+	}
+}
+
+func writeSessionForTest(t *testing.T, root, project, id string, modified time.Time) {
+	t.Helper()
+	dir := filepath.Join(root, "projects", project)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, id+".jsonl")
+	if err := os.WriteFile(path, []byte("{\"type\":\"summary\",\"summary\":\""+id+"\"}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, modified, modified); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLatestPicksTheNewestSession(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+
+	now := time.Now()
+	writeSessionForTest(t, root, "-tmp-old", "aaaaaaaa-old", now.Add(-2*time.Hour))
+	writeSessionForTest(t, root, "-tmp-new", "bbbbbbbb-new", now.Add(-1*time.Minute))
+	writeSessionForTest(t, root, "-tmp-mid", "cccccccc-mid", now.Add(-30*time.Minute))
+
+	got, err := Latest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "bbbbbbbb-new" {
+		t.Errorf("Latest() = %q, want %q", got.ID, "bbbbbbbb-new")
+	}
+}
+
+func TestLatestSaysSoWhenThereAreNoSessions(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	if err := os.MkdirAll(filepath.Join(root, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Latest(); err == nil {
+		t.Fatal("Latest() on an empty root returned no error")
 	}
 }

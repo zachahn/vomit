@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,6 +79,17 @@ func List() ([]Session, error) {
 		return out[i].Modified.After(out[j].Modified)
 	})
 	return out, nil
+}
+
+func Latest() (Session, error) {
+	all, err := List()
+	if err != nil {
+		return Session{}, err
+	}
+	if len(all) == 0 {
+		return Session{}, errors.New("no sessions found")
+	}
+	return all[0], nil
 }
 
 func Find(idOrPrefix string) (Session, error) {

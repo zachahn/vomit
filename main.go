@@ -21,7 +21,8 @@ const usageTemplate = `vomit translates Claude Code token vomit into English.
 
 usage:
   vomit list                   list sessions, most recent first
-  vomit tail <session-id>      translate the whole session, then follow it
+  vomit tail                   translate the most recent session, then follow it
+  vomit tail <session-id>      translate that whole session, then follow it
   vomit message                translate stdin to stdout
   vomit rewrite pr             rewrite a pull request description from stdin
   vomit rewrite title          rewrite a pull request title from stdin

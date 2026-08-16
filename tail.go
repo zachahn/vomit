@@ -23,11 +23,16 @@ func cmdTail(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) != 1 {
-		return errors.New("usage: vomit tail <session-id>")
+	if len(rest) > 1 {
+		return errors.New("usage: vomit tail [session-id]")
 	}
 
-	sess, err := session.Find(rest[0])
+	var sess session.Session
+	if len(rest) == 1 {
+		sess, err = session.Find(rest[0])
+	} else {
+		sess, err = session.Latest()
+	}
 	if err != nil {
 		return err
 	}
