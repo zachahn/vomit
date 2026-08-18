@@ -30,14 +30,19 @@ func bufferDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", bufferDirName, os.Getuid()))
 }
 
-func cmdMessageDisplay(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("claude-messagedisplay", flag.ExitOnError)
+func cmdFilter(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("filter", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
+	claude := fs.Bool("claude", false, "read a Claude Code MessageDisplay hook on stdin")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 8*time.Second, "give up on the model after this long")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+
+	if !*claude {
+		return nil
 	}
 
 	if *dir == "" {
