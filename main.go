@@ -28,6 +28,7 @@ usage:
   vomit version                print the version
   vomit rewrite pr             rewrite a pull request description from stdin
   vomit rewrite title          rewrite a pull request title from stdin
+  vomit claude-messagedisplay  run as a Claude Code MessageDisplay hook
 
 run "vomit <command> -h" for more information about a given command
 
@@ -59,6 +60,8 @@ func main() {
 		err = cmdTail(ctx, os.Args[2:])
 	case "rewrite":
 		err = cmdRewrite(ctx, os.Args[2:])
+	case "claude-messagedisplay":
+		err = cmdMessageDisplay(ctx, os.Args[2:])
 	case "init":
 		err = cmdInit(ctx, os.Args[2:])
 	case "version", "-v", "--version":
