@@ -3,10 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func runMessageDisplay(t *testing.T, input string, args ...string) string {
@@ -117,5 +122,72 @@ func TestMessageDisplaySurvivesJunkOnStdin(t *testing.T) {
 	got := runMessageDisplay(t, "not json at all", "-dir", t.TempDir())
 	if got != "{}" {
 		t.Errorf("output = %s, want {}", got)
+	}
+}
+
+func fakeModel(t *testing.T, said string, hits *int) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*hits++
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", said)
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func shortGatherWait(t *testing.T) {
+	t.Helper()
+	old := gatherWait
+	gatherWait = 20 * time.Millisecond
+	t.Cleanup(func() { gatherWait = old })
+}
+
+func TestMessageDisplayTranslatesAWholeMessage(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+	buf := t.TempDir()
+
+	runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf, "-url", url, "-model", "m")
+	got := runMessageDisplay(t, flush("m-1", 1, true, "the end"), "-dir", buf, "-url", url, "-model", "m")
+
+	if hits != 1 {
+		t.Errorf("the model was called %d times, want 1", hits)
+	}
+	if !strings.Contains(got, "plain english") {
+		t.Errorf("output = %s, want the translation", got)
+	}
+	if strings.Contains(got, unmodifiedMarker) {
+		t.Errorf("output = %s, want no %s on a translation", got, unmodifiedMarker)
+	}
+}
+
+func TestMessageDisplaySkipsTheModelWhenAFlushIsMissing(t *testing.T) {
+	shortGatherWait(t)
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+	buf := t.TempDir()
+
+	runMessageDisplay(t, flush("m-1", 0, false, "I am going to delete the file"), "-dir", buf, "-url", url, "-model", "m")
+	got := runMessageDisplay(t, flush("m-1", 2, true, "Done."), "-dir", buf, "-url", url, "-model", "m")
+
+	if hits != 0 {
+		t.Errorf("the model was called %d times, want 0", hits)
+	}
+	if !strings.Contains(got, "I am going to delete the file") || !strings.Contains(got, "Done.") {
+		t.Errorf("output = %s, want the partial message", got)
+	}
+	if !strings.Contains(got, unmodifiedMarker) {
+		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
+	}
+}
+
+func TestMessageDisplayMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
+	buf := t.TempDir()
+	runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf)
+	got := runMessageDisplay(t, flush("m-1", 1, true, "the end"), "-dir", buf)
+
+	if !strings.Contains(got, unmodifiedMarker) {
+		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
 	}
 }

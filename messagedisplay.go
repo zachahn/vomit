@@ -17,9 +17,12 @@ import (
 
 const (
 	bufferDirName = "vomit-messages"
-	gatherWait    = 3 * time.Second
 	sweepAge      = time.Hour
+
+	unmodifiedMarker = "(Unmodified)"
 )
+
+var gatherWait = 3 * time.Second
 
 func bufferDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", bufferDirName, os.Getuid()))
@@ -60,19 +63,26 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 		store.Sweep(sweepAge)
 	}()
 
-	raw, _, err := store.Read(in.MessageID, in.Index, gatherWait)
+	raw, whole, err := store.Read(in.MessageID, in.Index, gatherWait)
 	if err != nil {
 		return hook.Unchanged(os.Stdout)
 	}
 	if strings.TrimSpace(raw) == "" {
 		return hook.Display(os.Stdout, raw)
 	}
+	if !whole {
+		return hook.Display(os.Stdout, unmodified(raw))
+	}
 
 	said, err := translate(ctx, endpoint, raw, *timeout)
 	if err != nil {
-		return hook.Display(os.Stdout, raw)
+		return hook.Display(os.Stdout, unmodified(raw))
 	}
 	return hook.Display(os.Stdout, said)
+}
+
+func unmodified(raw string) string {
+	return strings.TrimRight(raw, " \t\r\n") + "\n\n" + unmodifiedMarker
 }
 
 func translate(ctx context.Context, endpoint *endpointFlags, raw string, timeout time.Duration) (string, error) {
