@@ -32,7 +32,6 @@ func bufferDir() (string, error) {
 func cmdMessageDisplay(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("claude-messagedisplay", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
-	translateIt := fs.Bool("translate", false, "send the finished message to the model and display the answer")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default <config>/"+bufferDirName+")")
 	logPath := fs.String("log", "", "append a line about each flush to this file")
@@ -63,13 +62,6 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 		return hook.Unchanged(os.Stdout)
 	}
 	log.printf("%s/%d final=%t %d bytes", shortID(in.MessageID), in.Index, in.Final, len(in.Delta))
-
-	if !*translateIt {
-		if in.Final && !*keep {
-			store.Drop(in.MessageID)
-		}
-		return hook.Unchanged(os.Stdout)
-	}
 
 	if !in.Final {
 		return hook.Display(os.Stdout, "")

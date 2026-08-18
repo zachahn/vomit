@@ -12,6 +12,8 @@ import (
 func runMessageDisplay(t *testing.T, input string, args ...string) string {
 	t.Helper()
 
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
 	dir := t.TempDir()
 	in, err := os.CreateTemp(dir, "stdin-*")
 	if err != nil {
@@ -61,11 +63,11 @@ func flush(messageID string, index int, final bool, delta string) string {
 	return string(body)
 }
 
-func TestMessageDisplayLeavesTheDisplayAlone(t *testing.T) {
+func TestMessageDisplayHidesEveryFlushBeforeTheLast(t *testing.T) {
 	buf := t.TempDir()
 	got := runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf, "-keep")
-	if got != "{}" {
-		t.Errorf("output = %s, want {}", got)
+	if !strings.Contains(got, `"displayContent":""`) {
+		t.Errorf("output = %s, want an empty displayContent", got)
 	}
 
 	body, err := os.ReadFile(filepath.Join(buf, "m-1", "000000.txt"))
@@ -74,6 +76,16 @@ func TestMessageDisplayLeavesTheDisplayAlone(t *testing.T) {
 	}
 	if string(body) != "a line\n" {
 		t.Errorf("buffered %q, want %q", body, "a line\n")
+	}
+}
+
+func TestMessageDisplayShowsTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
+	buf := t.TempDir()
+	runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf, "-keep")
+	got := runMessageDisplay(t, flush("m-1", 1, true, "the end"), "-dir", buf, "-keep")
+
+	if !strings.Contains(got, "a line") || !strings.Contains(got, "the end") {
+		t.Errorf("output = %s, want the buffered message", got)
 	}
 }
 
