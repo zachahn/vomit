@@ -109,11 +109,11 @@ func collect(dir string, upto int) ([]string, int, error) {
 	for _, n := range names {
 		body, err := os.ReadFile(filepath.Join(dir, n))
 		if err != nil {
-			continue
+			return nil, upto + 1, err
 		}
 		parts = append(parts, string(body))
 	}
-	return parts, upto + 1 - len(parts), nil
+	return parts, upto + 1 - len(names), nil
 }
 
 func (s Store) Drop(messageID string) error {
