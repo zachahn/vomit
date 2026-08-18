@@ -119,17 +119,3 @@ func TestMessageDisplaySurvivesJunkOnStdin(t *testing.T) {
 		t.Errorf("output = %s, want {}", got)
 	}
 }
-
-func TestMessageDisplayLogsEachFlush(t *testing.T) {
-	buf := t.TempDir()
-	log := filepath.Join(buf, "hook.log")
-	runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf, "-log", log)
-
-	body, err := os.ReadFile(log)
-	if err != nil {
-		t.Fatalf("ReadFile = %v", err)
-	}
-	if !strings.Contains(string(body), "final=false") {
-		t.Errorf("log says %q", body)
-	}
-}

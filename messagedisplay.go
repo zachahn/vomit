@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,7 +33,6 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 	endpoint := addEndpointFlags(fs)
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default <config>/"+bufferDirName+")")
-	logPath := fs.String("log", "", "append a line about each flush to this file")
 	timeout := fs.Duration("timeout", 8*time.Second, "give up on the model after this long")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -48,20 +46,15 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 		*dir = found
 	}
 	store := buffer.Store{Dir: *dir}
-	log := newHookLog(*logPath)
-	defer log.close()
 
 	in, err := hook.ReadMessageDisplay(os.Stdin)
 	if err != nil {
-		log.printf("rejected input: %v", err)
 		return hook.Unchanged(os.Stdout)
 	}
 
 	if err := store.Append(in.MessageID, in.Index, in.Delta); err != nil {
-		log.printf("%s/%d cannot buffer: %v", shortID(in.MessageID), in.Index, err)
 		return hook.Unchanged(os.Stdout)
 	}
-	log.printf("%s/%d final=%t %d bytes", shortID(in.MessageID), in.Index, in.Final, len(in.Delta))
 
 	if !in.Final {
 		return hook.Display(os.Stdout, "")
@@ -74,13 +67,9 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 		store.Sweep(sweepAge)
 	}()
 
-	raw, whole, err := store.Read(in.MessageID, in.Index, gatherWait)
+	raw, _, err := store.Read(in.MessageID, in.Index, gatherWait)
 	if err != nil {
-		log.printf("%s cannot read the buffer: %v", shortID(in.MessageID), err)
 		return hook.Unchanged(os.Stdout)
-	}
-	if !whole {
-		log.printf("%s missing earlier flushes; translating what arrived", shortID(in.MessageID))
 	}
 	if strings.TrimSpace(raw) == "" {
 		return hook.Display(os.Stdout, raw)
@@ -88,10 +77,8 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 
 	said, err := translate(ctx, endpoint, raw, *timeout)
 	if err != nil {
-		log.printf("%s falling back to the raw message: %v", shortID(in.MessageID), err)
 		return hook.Display(os.Stdout, raw)
 	}
-	log.printf("%s translated %d bytes into %d", shortID(in.MessageID), len(raw), len(said))
 	return hook.Display(os.Stdout, said)
 }
 
@@ -118,33 +105,4 @@ func translate(ctx context.Context, endpoint *endpointFlags, raw string, timeout
 		return "", errors.New("the model said nothing")
 	}
 	return answer, nil
-}
-
-type hookLog struct {
-	fh *os.File
-}
-
-func newHookLog(path string) *hookLog {
-	if path == "" {
-		return &hookLog{}
-	}
-	fh, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
-	if err != nil {
-		return &hookLog{}
-	}
-	return &hookLog{fh: fh}
-}
-
-func (l *hookLog) printf(format string, args ...any) {
-	if l.fh == nil {
-		return
-	}
-	stamp := time.Now().Format("15:04:05.000")
-	fmt.Fprintf(l.fh, "%s %s\n", stamp, fmt.Sprintf(format, args...))
-}
-
-func (l *hookLog) close() {
-	if l.fh != nil {
-		l.fh.Close()
-	}
 }
