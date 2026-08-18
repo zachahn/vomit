@@ -74,7 +74,7 @@ task :pull do
     cp mine, embedded
     embedded
   end
-  abort "nothing to copy from #{CONFIG_DIR}; run: #{BIN} init -prompt" if copied.empty?
+  abort "nothing to copy from #{CONFIG_DIR}; run: #{BIN} init -prompts" if copied.empty?
 
   if system("git diff --quiet -- #{copied.join(" ")}")
     puts "the embedded prompts already match #{CONFIG_DIR}"
