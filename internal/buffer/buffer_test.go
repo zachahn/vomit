@@ -191,3 +191,31 @@ func TestUnusableMessageIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestReadTreatsAnUnreadableFlushAsAGap(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file with no permission bits")
+	}
+	s := Store{Dir: t.TempDir()}
+	for i, delta := range []string{"one ", "two ", "three"} {
+		if err := s.Append("msg-1", i, delta); err != nil {
+			t.Fatalf("Append(%d) = %v", i, err)
+		}
+	}
+	locked := filepath.Join(s.Dir, "msg-1", "000001.txt")
+	if err := os.Chmod(locked, 0o000); err != nil {
+		t.Fatalf("Chmod = %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o600) })
+
+	got, whole, err := s.Read("msg-1", 2, 20*time.Millisecond)
+	if err != nil {
+		t.Fatalf("Read = %v", err)
+	}
+	if whole {
+		t.Error("Read called the message whole")
+	}
+	if want := "one three"; got != want {
+		t.Errorf("Read = %q, want %q", got, want)
+	}
+}

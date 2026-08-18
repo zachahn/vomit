@@ -48,9 +48,7 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 		return hook.Unchanged(os.Stdout)
 	}
 
-	if err := store.Append(in.MessageID, in.Index, in.Delta); err != nil {
-		return hook.Unchanged(os.Stdout)
-	}
+	deltaOnDisk := store.Append(in.MessageID, in.Index, in.Delta) == nil
 
 	if !in.Final {
 		return hook.Display(os.Stdout, "")
@@ -65,7 +63,11 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 
 	raw, whole, err := store.Read(in.MessageID, in.Index, gatherWait)
 	if err != nil {
-		return hook.Unchanged(os.Stdout)
+		raw, whole, deltaOnDisk = "", false, false
+	}
+	if !deltaOnDisk {
+		raw += in.Delta
+		whole = false
 	}
 	if strings.TrimSpace(raw) == "" {
 		return hook.Display(os.Stdout, raw)

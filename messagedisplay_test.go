@@ -191,3 +191,56 @@ func TestMessageDisplayMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T)
 		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
 	}
 }
+
+func TestMessageDisplayKeepsTheBufferWhenTheFinalFlushCannotBeWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	shortGatherWait(t)
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+	buf := t.TempDir()
+
+	runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf, "-url", url, "-model", "m")
+	msg := filepath.Join(buf, "m-1")
+	if err := os.Chmod(msg, 0o500); err != nil {
+		t.Fatalf("Chmod = %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(msg, 0o700) })
+
+	got := runMessageDisplay(t, flush("m-1", 1, true, "the end"), "-dir", buf, "-url", url, "-model", "m")
+
+	if hits != 0 {
+		t.Errorf("the model was called %d times, want 0", hits)
+	}
+	if !strings.Contains(got, "a line") || !strings.Contains(got, "the end") {
+		t.Errorf("output = %s, want the whole message", got)
+	}
+	if !strings.Contains(got, unmodifiedMarker) {
+		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
+	}
+}
+
+func TestMessageDisplayFallsBackToTheLastFlushWhenTheBufferCannotBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads an unreadable directory")
+	}
+	shortGatherWait(t)
+	buf := t.TempDir()
+
+	runMessageDisplay(t, flush("m-1", 0, false, "a line\n"), "-dir", buf, "-keep")
+	msg := filepath.Join(buf, "m-1")
+	if err := os.Chmod(msg, 0o300); err != nil {
+		t.Fatalf("Chmod = %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(msg, 0o700) })
+
+	got := runMessageDisplay(t, flush("m-1", 1, true, "the end"), "-dir", buf, "-keep")
+
+	if !strings.Contains(got, "the end") {
+		t.Errorf("output = %s, want the last flush", got)
+	}
+	if !strings.Contains(got, unmodifiedMarker) {
+		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
+	}
+}
