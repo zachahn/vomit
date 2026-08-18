@@ -12,6 +12,7 @@ import (
 
 	"github.com/zachahn/vomit/internal/buffer"
 	"github.com/zachahn/vomit/internal/config"
+	"github.com/zachahn/vomit/internal/cut"
 	"github.com/zachahn/vomit/internal/hook"
 )
 
@@ -19,7 +20,8 @@ const (
 	bufferDirName = "vomit-messages"
 	sweepAge      = time.Hour
 
-	unmodifiedMarker = "(Unmodified)"
+	unmodifiedMarker = "(Unmodified:"
+	reasonLimit      = 200
 )
 
 var gatherWait = 3 * time.Second
@@ -71,18 +73,29 @@ func cmdMessageDisplay(ctx context.Context, args []string) error {
 		return hook.Display(os.Stdout, raw)
 	}
 	if !whole {
-		return hook.Display(os.Stdout, unmodified(raw))
+		return hook.Display(os.Stdout, unmodified(raw, "part of the message never arrived"))
 	}
 
 	said, err := translate(ctx, endpoint, raw, *timeout)
 	if err != nil {
-		return hook.Display(os.Stdout, unmodified(raw))
+		return hook.Display(os.Stdout, unmodified(raw, reason(err)))
 	}
 	return hook.Display(os.Stdout, said)
 }
 
-func unmodified(raw string) string {
-	return strings.TrimRight(raw, " \t\r\n") + "\n\n" + unmodifiedMarker
+func unmodified(raw, why string) string {
+	return strings.TrimRight(raw, " \t\r\n") + "\n\n" + unmodifiedMarker + " " + why + ")"
+}
+
+func reason(err error) string {
+	line := strings.Join(strings.Fields(err.Error()), " ")
+	if line == "" {
+		return "the model did not answer"
+	}
+	if short := cut.Bytes(line, reasonLimit); short != line {
+		line = short + "…"
+	}
+	return line
 }
 
 func translate(ctx context.Context, endpoint *endpointFlags, raw string, timeout time.Duration) (string, error) {

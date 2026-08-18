@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -177,8 +178,8 @@ func TestMessageDisplaySkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 	if !strings.Contains(got, "I am going to delete the file") || !strings.Contains(got, "Done.") {
 		t.Errorf("output = %s, want the partial message", got)
 	}
-	if !strings.Contains(got, unmodifiedMarker) {
-		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
+	if !strings.Contains(got, unmodifiedMarker+" part of the message never arrived)") {
+		t.Errorf("output = %s, want the missing flush as the reason", got)
 	}
 }
 
@@ -189,5 +190,22 @@ func TestMessageDisplayMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T)
 
 	if !strings.Contains(got, unmodifiedMarker) {
 		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
+	}
+	if !strings.Contains(got, "no server configured") {
+		t.Errorf("output = %s, want the missing endpoint as the reason", got)
+	}
+}
+
+func TestMessageDisplayReasonIsOneShortLine(t *testing.T) {
+	got := reason(errors.New("first line\n  second line " + strings.Repeat("x", reasonLimit)))
+
+	if strings.Contains(got, "\n") {
+		t.Errorf("reason = %q, want one line", got)
+	}
+	if !strings.HasPrefix(got, "first line second line ") {
+		t.Errorf("reason = %q, want the whitespace collapsed", got)
+	}
+	if len(got) > reasonLimit+len("…") {
+		t.Errorf("reason = %q, want it cut to %d bytes", got, reasonLimit)
 	}
 }
