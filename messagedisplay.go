@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,35 +16,27 @@ import (
 )
 
 const (
-	bufferDirName = "messages"
+	bufferDirName = "vomit-messages"
 	gatherWait    = 3 * time.Second
 	sweepAge      = time.Hour
 )
 
-func bufferDir() (string, error) {
-	dir, err := config.Dir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, bufferDirName), nil
+func bufferDir() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", bufferDirName, os.Getuid()))
 }
 
 func cmdMessageDisplay(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("claude-messagedisplay", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
-	dir := fs.String("dir", "", "where to buffer messages (default <config>/"+bufferDirName+")")
+	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 8*time.Second, "give up on the model after this long")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	if *dir == "" {
-		found, err := bufferDir()
-		if err != nil {
-			return err
-		}
-		*dir = found
+		*dir = bufferDir()
 	}
 	store := buffer.Store{Dir: *dir}
 
