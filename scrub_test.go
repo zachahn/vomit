@@ -226,3 +226,64 @@ func TestScrubReasonIsOneShortLine(t *testing.T) {
 		t.Errorf("reason = %q, want it cut to %d bytes", got, reasonLimit)
 	}
 }
+
+func slowModel(t *testing.T, lead time.Duration, said string, hang bool) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(lead):
+		case <-r.Context().Done():
+			return
+		}
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", said)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		if hang {
+			<-r.Context().Done()
+			return
+		}
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestScrubWaitsOutASlowFirstToken(t *testing.T) {
+	url := slowModel(t, 150*time.Millisecond, "plain english", false)
+	buf := t.TempDir()
+
+	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-timeout", "5s", "-stall", "40ms"}
+	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
+	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
+
+	if !strings.Contains(got, "plain english") {
+		t.Errorf("output = %s, want the translation", got)
+	}
+}
+
+func TestScrubGivesUpWhenTheModelPassesTheBudget(t *testing.T) {
+	url := slowModel(t, 300*time.Millisecond, "plain english", false)
+	buf := t.TempDir()
+
+	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-timeout", "40ms", "-stall", "30ms"}
+	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
+	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
+
+	if !strings.Contains(got, unmodifiedMarker+" the model took longer than 40ms)") {
+		t.Errorf("output = %s, want the budget as the reason", got)
+	}
+}
+
+func TestScrubGivesUpWhenTheModelGoesQuiet(t *testing.T) {
+	url := slowModel(t, 0, "plain english", true)
+	buf := t.TempDir()
+
+	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-timeout", "10s", "-stall", "60ms"}
+	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
+	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
+
+	if !strings.Contains(got, unmodifiedMarker+" the model sent nothing for 60ms)") {
+		t.Errorf("output = %s, want the stall as the reason", got)
+	}
+}

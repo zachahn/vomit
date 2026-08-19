@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/zachahn/vomit/internal/buffer"
@@ -36,7 +37,8 @@ func cmdScrub(ctx context.Context, args []string) error {
 	claude := fs.Bool("claude", false, "read a Claude Code MessageDisplay hook on stdin")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
-	timeout := fs.Duration("timeout", 8*time.Second, "give up on the model after this long")
+	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
+	stall := fs.Duration("stall", 15*time.Second, "give up once the model stops sending for this long")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -81,7 +83,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 		return hook.Display(os.Stdout, unmodified(raw, "part of the message never arrived"))
 	}
 
-	said, err := translate(ctx, endpoint, raw, *timeout)
+	said, err := translate(ctx, endpoint, raw, *timeout, *stall)
 	if err != nil {
 		return hook.Display(os.Stdout, unmodified(raw, reason(err)))
 	}
@@ -103,21 +105,51 @@ func reason(err error) string {
 	return line
 }
 
-func translate(ctx context.Context, endpoint *endpointFlags, raw string, timeout time.Duration) (string, error) {
+func translate(ctx context.Context, endpoint *endpointFlags, raw string, budget, stall time.Duration) (string, error) {
 	client, _, err := endpoint.client()
 	if err != nil {
 		return "", err
 	}
 
-	if timeout > 0 {
-		var stop context.CancelFunc
-		ctx, stop = context.WithTimeout(ctx, timeout)
-		defer stop()
+	parent := ctx
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	if budget > 0 {
+		var expire context.CancelFunc
+		ctx, expire = context.WithTimeout(ctx, budget)
+		defer expire()
 	}
+
+	var quiet atomic.Bool
+	var watchdog *time.Timer
+	defer func() {
+		if watchdog != nil {
+			watchdog.Stop()
+		}
+	}()
 
 	prompt, _ := config.SessionPrompt.Read()
 	var said strings.Builder
-	if err := client.Chat(ctx, prompt, raw, func(s string) { said.WriteString(s) }); err != nil {
+	err = client.Chat(ctx, prompt, raw, func(s string) {
+		said.WriteString(s)
+		switch {
+		case stall <= 0:
+		case watchdog == nil:
+			watchdog = time.AfterFunc(stall, func() { quiet.Store(true); stop() })
+		default:
+			watchdog.Reset(stall)
+		}
+	})
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		if parent.Err() == nil && quiet.Load() {
+			return "", fmt.Errorf("the model sent nothing for %s", stall)
+		}
+		if parent.Err() == nil && ctx.Err() != nil {
+			return "", fmt.Errorf("the model took longer than %s", budget)
+		}
 		return "", err
 	}
 
