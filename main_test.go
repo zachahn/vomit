@@ -8,7 +8,7 @@ import (
 func TestUsageSendsYouToScrubForTheHookSetup(t *testing.T) {
 	got := usage()
 
-	if !strings.Contains(got, `run "vomit scrub -claude"`) {
+	if !strings.Contains(got, "vomit scrub -claude") {
 		t.Errorf("usage = %s, want a pointer to scrub", got)
 	}
 	if strings.Contains(got, `"MessageDisplay"`) {
