@@ -24,7 +24,8 @@ usage:
   vomit init -prompts          configure your own prompts
   vomit scrub -claude          run as a Claude Code MessageDisplay hook
                                (run in a terminal for setup instructions)
-  vomit scrub -blurb           rewrite a pull request description from stdin
+  vomit scrub -blurb [file]    rewrite a pull request description
+                               (from the file, or from stdin)
   vomit list                   list sessions, ordered by recency
   vomit tail                   translate and follow the most recent session
   vomit tail <session-id>      translate and follow the specified session

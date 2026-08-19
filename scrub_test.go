@@ -60,6 +60,44 @@ func runScrubErr(t *testing.T, input string, args ...string) (string, error) {
 	return strings.TrimSpace(string(body)), runErr
 }
 
+func runScrubIdleErr(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	in, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatalf("Open = %v", err)
+	}
+	defer in.Close()
+	out, err := os.CreateTemp(t.TempDir(), "stdout-*")
+	if err != nil {
+		t.Fatalf("CreateTemp = %v", err)
+	}
+
+	oldIn, oldOut := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = in, out
+	runErr := cmdScrub(context.Background(), args)
+	os.Stdin, os.Stdout = oldIn, oldOut
+
+	body, err := os.ReadFile(out.Name())
+	out.Close()
+	if err != nil {
+		t.Fatalf("ReadFile = %v", err)
+	}
+	return strings.TrimSpace(string(body)), runErr
+}
+
+func runScrubIdle(t *testing.T, args ...string) string {
+	t.Helper()
+
+	got, err := runScrubIdleErr(t, args...)
+	if err != nil {
+		t.Fatalf("cmdScrub = %v", err)
+	}
+	return got
+}
+
 func flush(messageID string, index int, final bool, delta string) string {
 	body, err := json.Marshal(map[string]any{
 		"session_id":      "s-1",
@@ -146,31 +184,8 @@ func TestScrubWithoutAFormatDoesNothing(t *testing.T) {
 }
 
 func TestScrubPrintsTheHookSetupWhenNothingPipesIn(t *testing.T) {
-	dir := t.TempDir()
-	in, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatalf("Open = %v", err)
-	}
-	defer in.Close()
-	out, err := os.CreateTemp(dir, "stdout-*")
-	if err != nil {
-		t.Fatalf("CreateTemp = %v", err)
-	}
-	defer out.Close()
+	got := runScrubIdle(t, "-claude", "-dir", t.TempDir())
 
-	oldIn, oldOut := os.Stdin, os.Stdout
-	os.Stdin, os.Stdout = in, out
-	err = cmdScrub(context.Background(), []string{"-claude", "-dir", dir})
-	os.Stdin, os.Stdout = oldIn, oldOut
-	if err != nil {
-		t.Fatalf("cmdScrub = %v", err)
-	}
-
-	body, err := os.ReadFile(out.Name())
-	if err != nil {
-		t.Fatalf("ReadFile = %v", err)
-	}
-	got := string(body)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatalf("Executable = %v", err)
@@ -338,8 +353,8 @@ func TestScrubGivesUpWhenTheModelGoesQuiet(t *testing.T) {
 	}
 }
 
-func TestScrubBlurbRewritesTheDraftOnStdin(t *testing.T) {
-	var system string
+func blurbModel(t *testing.T, said string, system, user *string) string {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Messages []struct {
@@ -351,16 +366,34 @@ func TestScrubBlurbRewritesTheDraftOnStdin(t *testing.T) {
 			t.Errorf("Decode = %v", err)
 		}
 		for _, m := range body.Messages {
-			if m.Role == "system" {
-				system = m.Content
+			switch {
+			case m.Role == "system" && system != nil:
+				*system = m.Content
+			case m.Role == "user" && user != nil:
+				*user = m.Content
 			}
 		}
-		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"a clear description\"}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", said)
 		io.WriteString(w, "data: [DONE]\n\n")
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
 
-	got := runScrub(t, "## Summary\nI have implemented the thing.\n", "-blurb", "-url", srv.URL, "-model", "m")
+func draftFile(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "DRAFT.md")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile = %v", err)
+	}
+	return path
+}
+
+func TestScrubBlurbRewritesTheDraftOnStdin(t *testing.T) {
+	var system string
+	url := blurbModel(t, "a clear description", &system, nil)
+
+	got := runScrub(t, "## Summary\nI have implemented the thing.\n", "-blurb", "-url", url, "-model", "m")
 
 	if got != "a clear description" {
 		t.Errorf("output = %q, want the rewrite", got)
@@ -370,11 +403,77 @@ func TestScrubBlurbRewritesTheDraftOnStdin(t *testing.T) {
 	}
 }
 
+func TestScrubBlurbRewritesTheDraftInAFile(t *testing.T) {
+	var user string
+	url := blurbModel(t, "a clear description", nil, &user)
+	path := draftFile(t, "## Summary\nI have implemented the thing.\n")
+
+	got := runScrubIdle(t, "-blurb", "-url", url, "-model", "m", path)
+
+	if got != "a clear description" {
+		t.Errorf("output = %q, want the rewrite", got)
+	}
+	if user != "## Summary\nI have implemented the thing.\n" {
+		t.Errorf("draft sent = %q, want the file", user)
+	}
+}
+
+func TestScrubBlurbReadsStdinOverTheFile(t *testing.T) {
+	var user string
+	url := blurbModel(t, "a clear description", nil, &user)
+	path := draftFile(t, "the file draft\n")
+
+	got := runScrub(t, "the piped draft\n", "-blurb", "-url", url, "-model", "m", path)
+
+	if got != "a clear description" {
+		t.Errorf("output = %q, want the rewrite", got)
+	}
+	if user != "the piped draft\n" {
+		t.Errorf("draft sent = %q, want the piped draft", user)
+	}
+}
+
+func TestScrubBlurbReportsAnUnreadableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.md")
+
+	_, err := runScrubIdleErr(t, "-blurb", path)
+
+	if err == nil || !strings.Contains(err.Error(), "missing.md") {
+		t.Errorf("cmdScrub = %v, want it to name the file", err)
+	}
+}
+
+func TestScrubBlurbTakesOneFileAtMost(t *testing.T) {
+	_, err := runScrubIdleErr(t, "-blurb", "one.md", "two.md")
+
+	if err == nil || !strings.Contains(err.Error(), "usage:") {
+		t.Errorf("cmdScrub = %v, want the usage line", err)
+	}
+}
+
+func TestScrubBlurbPrintsTheUsageWhenNoDraftArrives(t *testing.T) {
+	got := runScrubIdle(t, "-blurb")
+
+	if !strings.Contains(got, "vomit scrub -blurb DRAFT.md") {
+		t.Errorf("output = %s, want the usage", got)
+	}
+}
+
 func TestScrubBlurbRefusesAnEmptyDraft(t *testing.T) {
 	_, err := runScrubErr(t, "  \n", "-blurb")
 
 	if err == nil || !strings.Contains(err.Error(), "nothing on stdin") {
 		t.Errorf("cmdScrub = %v, want it to say stdin was empty", err)
+	}
+}
+
+func TestScrubBlurbRefusesAnEmptyFile(t *testing.T) {
+	path := draftFile(t, "  \n")
+
+	_, err := runScrubIdleErr(t, "-blurb", path)
+
+	if err == nil || !strings.Contains(err.Error(), "nothing in "+path) {
+		t.Errorf("cmdScrub = %v, want it to say the file was empty", err)
 	}
 }
 

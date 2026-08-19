@@ -49,11 +49,14 @@ to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
   }
 `
 
-const blurbUsage = `vomit scrub -blurb reads a draft pull request description on stdin
+const blurbUsage = `vomit scrub -blurb reads a draft pull request description
 and writes the rewrite to stdout.
 
 usage:
+  vomit scrub -blurb DRAFT.md
   cat DRAFT.md | vomit scrub -blurb
+
+vomit reads stdin when a draft arrives on stdin and a file is named too.
 `
 
 func hookSetup() string {
@@ -73,12 +76,13 @@ func cmdScrub(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("scrub", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
 	claude := fs.Bool("claude", false, "read a Claude Code MessageDisplay hook on stdin")
-	blurb := fs.Bool("blurb", false, "rewrite a pull request description read on stdin")
+	blurb := fs.Bool("blurb", false, "rewrite a pull request description read from a file or stdin")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
 	stall := fs.Duration("stall", 15*time.Second, "give up once the model stops sending for this long")
-	if err := fs.Parse(args); err != nil {
+	rest, err := parseArgs(fs, args)
+	if err != nil {
 		return err
 	}
 
@@ -86,7 +90,17 @@ func cmdScrub(ctx context.Context, args []string) error {
 		return errors.New("pass -claude or -blurb, not both")
 	}
 	if *blurb {
-		return scrubBlurb(ctx, endpoint, *timeout, *stall)
+		if len(rest) > 1 {
+			return errors.New("usage: vomit scrub -blurb [draft-file]")
+		}
+		var path string
+		if len(rest) == 1 {
+			path = rest[0]
+		}
+		return scrubBlurb(ctx, endpoint, path, *timeout, *stall)
+	}
+	if len(rest) > 0 {
+		return fmt.Errorf("vomit scrub takes no arguments, got %q", rest[0])
 	}
 	if !*claude {
 		return nil
@@ -140,21 +154,20 @@ func cmdScrub(ctx context.Context, args []string) error {
 	return hook.Display(os.Stdout, said)
 }
 
-func scrubBlurb(ctx context.Context, endpoint *endpointFlags, budget, stall time.Duration) error {
-	if stdinIsIdle() {
-		fmt.Fprint(os.Stdout, blurbUsage)
-		return nil
-	}
-
-	draft, err := io.ReadAll(os.Stdin)
+func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, budget, stall time.Duration) error {
+	draft, where, err := readDraft(path)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(draft)) == "" {
-		return errors.New("nothing on stdin (usage: cat DRAFT | vomit scrub -blurb)")
+	if where == "" {
+		fmt.Fprint(os.Stdout, blurbUsage)
+		return nil
+	}
+	if strings.TrimSpace(draft) == "" {
+		return fmt.Errorf("nothing %s (usage: vomit scrub -blurb DRAFT)", where)
 	}
 
-	said, err := translate(ctx, endpoint, config.BlurbPrompt, string(draft), budget, stall)
+	said, err := translate(ctx, endpoint, config.BlurbPrompt, draft, budget, stall)
 	if err != nil {
 		return err
 	}
@@ -163,6 +176,24 @@ func scrubBlurb(ctx context.Context, endpoint *endpointFlags, budget, stall time
 	defer out.Flush()
 	fmt.Fprintln(out, said)
 	return nil
+}
+
+func readDraft(path string) (draft, where string, err error) {
+	if !stdinIsIdle() {
+		body, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return "", "", err
+		}
+		return string(body), "on stdin", nil
+	}
+	if path == "" {
+		return "", "", nil
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return "", "", err
+	}
+	return string(body), "in " + path, nil
 }
 
 func unmodified(raw, why string) string {
