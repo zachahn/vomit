@@ -136,6 +136,47 @@ func TestScrubWithoutAFormatDoesNothing(t *testing.T) {
 	}
 }
 
+func TestScrubPrintsTheHookSetupWhenNothingPipesIn(t *testing.T) {
+	dir := t.TempDir()
+	in, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatalf("Open = %v", err)
+	}
+	defer in.Close()
+	out, err := os.CreateTemp(dir, "stdout-*")
+	if err != nil {
+		t.Fatalf("CreateTemp = %v", err)
+	}
+	defer out.Close()
+
+	oldIn, oldOut := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = in, out
+	err = cmdScrub(context.Background(), []string{"-claude", "-dir", dir})
+	os.Stdin, os.Stdout = oldIn, oldOut
+	if err != nil {
+		t.Fatalf("cmdScrub = %v", err)
+	}
+
+	body, err := os.ReadFile(out.Name())
+	if err != nil {
+		t.Fatalf("ReadFile = %v", err)
+	}
+	got := string(body)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("Executable = %v", err)
+	}
+	if !strings.Contains(got, `"command": "`+self+` scrub -claude"`) {
+		t.Errorf("output = %s, want the hook command to name %s", got, self)
+	}
+	if !strings.Contains(got, `"MessageDisplay"`) {
+		t.Errorf("output = %s, want the hook event named", got)
+	}
+	if strings.Contains(got, `"hookSpecificOutput"`) {
+		t.Errorf("output = %s, want no hook output", got)
+	}
+}
+
 func TestScrubSurvivesJunkOnStdin(t *testing.T) {
 	got := runScrub(t, "not json at all", "-claude", "-dir", t.TempDir())
 	if got != "{}" {

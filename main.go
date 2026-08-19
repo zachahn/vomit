@@ -31,20 +31,9 @@ usage:
   vomit scrub -claude          run as a Claude Code MessageDisplay hook
 
 run "vomit <command> -h" for more information about a given command
+run "vomit scrub -claude" in a terminal for the Claude Code hook setup
 
 config directory: %s
-
-to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
-
-  "hooks": {
-    "MessageDisplay": [
-      {
-        "hooks": [
-          {"type": "command", "command": "%s scrub -claude", "timeout": 60}
-        ]
-      }
-    ]
-  }
 `
 
 func usage() string {
@@ -52,7 +41,7 @@ func usage() string {
 	if dir, err := config.Dir(); err == nil {
 		where = shortPath(dir)
 	}
-	return fmt.Sprintf(usageTemplate, where, selfPath())
+	return fmt.Sprintf(usageTemplate, where)
 }
 
 func selfPath() string {

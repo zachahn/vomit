@@ -27,6 +27,31 @@ const (
 
 var gatherWait = 3 * time.Second
 
+const hookSetupTemplate = `vomit scrub -claude reads a Claude Code MessageDisplay hook on stdin.
+nothing is piping into it, so there is nothing to scrub.
+
+to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
+
+  "hooks": {
+    "MessageDisplay": [
+      {
+        "hooks": [
+          {"type": "command", "command": "%s scrub -claude", "timeout": 60}
+        ]
+      }
+    ]
+  }
+`
+
+func hookSetup() string {
+	return fmt.Sprintf(hookSetupTemplate, selfPath())
+}
+
+func stdinIsIdle() bool {
+	st, err := os.Stdin.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
 func bufferDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", bufferDirName, os.Getuid()))
 }
@@ -44,6 +69,11 @@ func cmdScrub(ctx context.Context, args []string) error {
 	}
 
 	if !*claude {
+		return nil
+	}
+
+	if stdinIsIdle() {
+		fmt.Fprint(os.Stdout, hookSetup())
 		return nil
 	}
 
