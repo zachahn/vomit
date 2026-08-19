@@ -30,8 +30,8 @@ func bufferDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", bufferDirName, os.Getuid()))
 }
 
-func cmdFilter(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("filter", flag.ExitOnError)
+func cmdScrub(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("scrub", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
 	claude := fs.Bool("claude", false, "read a Claude Code MessageDisplay hook on stdin")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")

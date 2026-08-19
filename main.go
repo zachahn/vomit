@@ -28,11 +28,23 @@ usage:
   vomit version                print the version
   vomit rewrite pr             rewrite a pull request description from stdin
   vomit rewrite title          rewrite a pull request title from stdin
-  vomit filter -claude         run as a Claude Code MessageDisplay hook
+  vomit scrub -claude          run as a Claude Code MessageDisplay hook
 
 run "vomit <command> -h" for more information about a given command
 
 config directory: %s
+
+to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
+
+  "hooks": {
+    "MessageDisplay": [
+      {
+        "hooks": [
+          {"type": "command", "command": "%s scrub -claude", "timeout": 60}
+        ]
+      }
+    ]
+  }
 `
 
 func usage() string {
@@ -40,7 +52,14 @@ func usage() string {
 	if dir, err := config.Dir(); err == nil {
 		where = shortPath(dir)
 	}
-	return fmt.Sprintf(usageTemplate, where)
+	return fmt.Sprintf(usageTemplate, where, selfPath())
+}
+
+func selfPath() string {
+	if path, err := os.Executable(); err == nil {
+		return path
+	}
+	return "vomit"
 }
 
 func main() {
@@ -60,8 +79,8 @@ func main() {
 		err = cmdTail(ctx, os.Args[2:])
 	case "rewrite":
 		err = cmdRewrite(ctx, os.Args[2:])
-	case "filter":
-		err = cmdFilter(ctx, os.Args[2:])
+	case "scrub":
+		err = cmdScrub(ctx, os.Args[2:])
 	case "init":
 		err = cmdInit(ctx, os.Args[2:])
 	case "version", "-v", "--version":

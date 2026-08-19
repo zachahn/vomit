@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func runFilter(t *testing.T, input string, args ...string) string {
+func runScrub(t *testing.T, input string, args ...string) string {
 	t.Helper()
 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -36,11 +36,11 @@ func runFilter(t *testing.T, input string, args ...string) string {
 
 	oldIn, oldOut := os.Stdin, os.Stdout
 	os.Stdin, os.Stdout = in, out
-	err = cmdFilter(context.Background(), args)
+	err = cmdScrub(context.Background(), args)
 	os.Stdin, os.Stdout = oldIn, oldOut
 	in.Close()
 	if err != nil {
-		t.Fatalf("cmdFilter = %v", err)
+		t.Fatalf("cmdScrub = %v", err)
 	}
 
 	body, err := os.ReadFile(out.Name())
@@ -69,9 +69,9 @@ func flush(messageID string, index int, final bool, delta string) string {
 	return string(body)
 }
 
-func TestFilterHidesEveryFlushBeforeTheLast(t *testing.T) {
+func TestScrubHidesEveryFlushBeforeTheLast(t *testing.T) {
 	buf := t.TempDir()
-	got := runFilter(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
+	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
 	if !strings.Contains(got, `"displayContent":""`) {
 		t.Errorf("output = %s, want an empty displayContent", got)
 	}
@@ -85,30 +85,30 @@ func TestFilterHidesEveryFlushBeforeTheLast(t *testing.T) {
 	}
 }
 
-func TestFilterShowsTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
+func TestScrubShowsTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
 	buf := t.TempDir()
-	runFilter(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
-	got := runFilter(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-keep")
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
+	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-keep")
 
 	if !strings.Contains(got, "a line") || !strings.Contains(got, "the end") {
 		t.Errorf("output = %s, want the buffered message", got)
 	}
 }
 
-func TestFilterDropsTheBufferOnTheFinalFlush(t *testing.T) {
+func TestScrubDropsTheBufferOnTheFinalFlush(t *testing.T) {
 	buf := t.TempDir()
-	runFilter(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf)
-	runFilter(t, flush("m-1", 1, true, ""), "-claude", "-dir", buf)
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf)
+	runScrub(t, flush("m-1", 1, true, ""), "-claude", "-dir", buf)
 
 	if _, err := os.Stat(filepath.Join(buf, "m-1")); !os.IsNotExist(err) {
 		t.Errorf("Stat = %v, want not-exist", err)
 	}
 }
 
-func TestFilterKeepsTheBufferWhenAsked(t *testing.T) {
+func TestScrubKeepsTheBufferWhenAsked(t *testing.T) {
 	buf := t.TempDir()
-	runFilter(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
-	runFilter(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-keep")
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
+	runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-keep")
 
 	entries, err := os.ReadDir(filepath.Join(buf, "m-1"))
 	if err != nil {
@@ -119,9 +119,9 @@ func TestFilterKeepsTheBufferWhenAsked(t *testing.T) {
 	}
 }
 
-func TestFilterWithoutAFormatDoesNothing(t *testing.T) {
+func TestScrubWithoutAFormatDoesNothing(t *testing.T) {
 	buf := t.TempDir()
-	got := runFilter(t, flush("m-1", 0, false, "a line\n"), "-dir", buf)
+	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-dir", buf)
 
 	if got != "" {
 		t.Errorf("output = %s, want nothing", got)
@@ -136,8 +136,8 @@ func TestFilterWithoutAFormatDoesNothing(t *testing.T) {
 	}
 }
 
-func TestFilterSurvivesJunkOnStdin(t *testing.T) {
-	got := runFilter(t, "not json at all", "-claude", "-dir", t.TempDir())
+func TestScrubSurvivesJunkOnStdin(t *testing.T) {
+	got := runScrub(t, "not json at all", "-claude", "-dir", t.TempDir())
 	if got != "{}" {
 		t.Errorf("output = %s, want {}", got)
 	}
@@ -161,13 +161,13 @@ func shortGatherWait(t *testing.T) {
 	t.Cleanup(func() { gatherWait = old })
 }
 
-func TestFilterTranslatesAWholeMessage(t *testing.T) {
+func TestScrubTranslatesAWholeMessage(t *testing.T) {
 	hits := 0
 	url := fakeModel(t, "plain english", &hits)
 	buf := t.TempDir()
 
-	runFilter(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-url", url, "-model", "m")
-	got := runFilter(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-url", url, "-model", "m")
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-url", url, "-model", "m")
+	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-url", url, "-model", "m")
 
 	if hits != 1 {
 		t.Errorf("the model was called %d times, want 1", hits)
@@ -180,14 +180,14 @@ func TestFilterTranslatesAWholeMessage(t *testing.T) {
 	}
 }
 
-func TestFilterSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
+func TestScrubSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 	shortGatherWait(t)
 	hits := 0
 	url := fakeModel(t, "plain english", &hits)
 	buf := t.TempDir()
 
-	runFilter(t, flush("m-1", 0, false, "I am going to delete the file"), "-claude", "-dir", buf, "-url", url, "-model", "m")
-	got := runFilter(t, flush("m-1", 2, true, "Done."), "-claude", "-dir", buf, "-url", url, "-model", "m")
+	runScrub(t, flush("m-1", 0, false, "I am going to delete the file"), "-claude", "-dir", buf, "-url", url, "-model", "m")
+	got := runScrub(t, flush("m-1", 2, true, "Done."), "-claude", "-dir", buf, "-url", url, "-model", "m")
 
 	if hits != 0 {
 		t.Errorf("the model was called %d times, want 0", hits)
@@ -200,10 +200,10 @@ func TestFilterSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 	}
 }
 
-func TestFilterMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
+func TestScrubMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
 	buf := t.TempDir()
-	runFilter(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf)
-	got := runFilter(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf)
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf)
+	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf)
 
 	if !strings.Contains(got, unmodifiedMarker) {
 		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
@@ -213,7 +213,7 @@ func TestFilterMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
 	}
 }
 
-func TestFilterReasonIsOneShortLine(t *testing.T) {
+func TestScrubReasonIsOneShortLine(t *testing.T) {
 	got := reason(errors.New("first line\n  second line " + strings.Repeat("x", reasonLimit)))
 
 	if strings.Contains(got, "\n") {
