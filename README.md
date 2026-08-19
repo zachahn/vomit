@@ -12,10 +12,12 @@ vomit init
 ## Usage
 
 * `vomit init`. Set up connection details for the local LLM
-* `vomit list`. List Claude session identifiers
-* `vomit tail [<session_identifier>]`. Translate Claude's tokens for the specified session, or follow the latest one
-* `vomit help`. See for more commands
-* You can add vomit as a Claude Code hook, which will replace Claude's output within the session. See `help`
+* `vomit scrub -claude`. Replace Claude's text completely! Still have to read its insightful comments.
+* Non-invasive mode
+  * `vomit list`. List Claude session identifiers
+  * `vomit tail [<session_identifier>]`. Translate Claude's tokens for the specified session, or follow the latest one
+  * `vomit help`. See for more commands
+  * You can add vomit as a Claude Code hook, which will replace Claude's output within the session. See `help`
 
 This should work with:
 

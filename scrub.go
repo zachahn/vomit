@@ -36,7 +36,11 @@ to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
     "MessageDisplay": [
       {
         "hooks": [
-          {"type": "command", "command": "%s scrub -claude", "timeout": 60}
+          {
+            "type": "command",
+            "command": "%s scrub -claude",
+            "timeout": 60
+          }
         ]
       }
     ]

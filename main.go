@@ -20,18 +20,18 @@ import (
 const usageTemplate = `vomit translates Claude's token vomit into English.
 
 usage:
+  vomit init                   configure model connection details
+  vomit init -prompts          configure your own prompts
+  vomit scrub -claude          run as a Claude Code MessageDisplay hook
+                               (run in a terminal for setup instructions)
   vomit list                   list sessions, ordered by recency
   vomit tail                   translate and follow the most recent session
   vomit tail <session-id>      translate and follow the specified session
-  vomit init                   configure model connection details
-  vomit init -prompts          configure your own prompts
-  vomit version                print the version
   vomit rewrite pr             rewrite a pull request description from stdin
   vomit rewrite title          rewrite a pull request title from stdin
-  vomit scrub -claude          run as a Claude Code MessageDisplay hook
+  vomit version                print the version
 
 run "vomit <command> -h" for more information about a given command
-run "vomit scrub -claude" in a terminal for the Claude Code hook setup
 
 config directory: %s
 `
