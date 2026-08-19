@@ -54,7 +54,7 @@ func TestEveryPromptHasItsOwnFileAndBody(t *testing.T) {
 		}
 		bodies[p.Embedded] = p.Name
 	}
-	for _, want := range []string{"session.md", "rewrite-pr.md", "rewrite-title.md"} {
+	for _, want := range []string{"session.md", "blurb.md"} {
 		if !seen[want] {
 			t.Errorf("no prompt writes %s", want)
 		}
@@ -356,13 +356,13 @@ func TestAnEmptyPromptFileFallsBackToTheEmbeddedOne(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, RewritePRPrompt.FileName())
+	path := filepath.Join(dir, BlurbPrompt.FileName())
 	if err := os.WriteFile(path, []byte("  \n\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	body, source := RewritePRPrompt.Read()
-	if body != RewritePRPrompt.Embedded || source != "embedded" {
+	body, source := BlurbPrompt.Read()
+	if body != BlurbPrompt.Embedded || source != "embedded" {
 		t.Errorf("source = %q, want the embedded prompt", source)
 	}
 }

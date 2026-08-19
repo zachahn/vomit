@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +49,13 @@ to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
   }
 `
 
+const blurbUsage = `vomit scrub -blurb reads a draft pull request description on stdin
+and writes the rewrite to stdout.
+
+usage:
+  cat DRAFT.md | vomit scrub -blurb
+`
+
 func hookSetup() string {
 	return fmt.Sprintf(hookSetupTemplate, selfPath())
 }
@@ -64,6 +73,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("scrub", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
 	claude := fs.Bool("claude", false, "read a Claude Code MessageDisplay hook on stdin")
+	blurb := fs.Bool("blurb", false, "rewrite a pull request description read on stdin")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
@@ -72,6 +82,12 @@ func cmdScrub(ctx context.Context, args []string) error {
 		return err
 	}
 
+	if *claude && *blurb {
+		return errors.New("pass -claude or -blurb, not both")
+	}
+	if *blurb {
+		return scrubBlurb(ctx, endpoint, *timeout, *stall)
+	}
 	if !*claude {
 		return nil
 	}
@@ -117,11 +133,36 @@ func cmdScrub(ctx context.Context, args []string) error {
 		return hook.Display(os.Stdout, unmodified(raw, "part of the message never arrived"))
 	}
 
-	said, err := translate(ctx, endpoint, raw, *timeout, *stall)
+	said, err := translate(ctx, endpoint, config.SessionPrompt, raw, *timeout, *stall)
 	if err != nil {
 		return hook.Display(os.Stdout, unmodified(raw, reason(err)))
 	}
 	return hook.Display(os.Stdout, said)
+}
+
+func scrubBlurb(ctx context.Context, endpoint *endpointFlags, budget, stall time.Duration) error {
+	if stdinIsIdle() {
+		fmt.Fprint(os.Stdout, blurbUsage)
+		return nil
+	}
+
+	draft, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(draft)) == "" {
+		return errors.New("nothing on stdin (usage: cat DRAFT | vomit scrub -blurb)")
+	}
+
+	said, err := translate(ctx, endpoint, config.BlurbPrompt, string(draft), budget, stall)
+	if err != nil {
+		return err
+	}
+
+	out := bufio.NewWriter(os.Stdout)
+	defer out.Flush()
+	fmt.Fprintln(out, said)
+	return nil
 }
 
 func unmodified(raw, why string) string {
@@ -139,7 +180,7 @@ func reason(err error) string {
 	return line
 }
 
-func translate(ctx context.Context, endpoint *endpointFlags, raw string, budget, stall time.Duration) (string, error) {
+func translate(ctx context.Context, endpoint *endpointFlags, p config.Prompt, raw string, budget, stall time.Duration) (string, error) {
 	client, _, err := endpoint.client()
 	if err != nil {
 		return "", err
@@ -162,7 +203,7 @@ func translate(ctx context.Context, endpoint *endpointFlags, raw string, budget,
 		}
 	}()
 
-	prompt, _ := config.SessionPrompt.Read()
+	prompt, _ := p.Read()
 	var said strings.Builder
 	err = client.Chat(ctx, prompt, raw, func(s string) {
 		said.WriteString(s)

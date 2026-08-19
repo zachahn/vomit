@@ -15,11 +15,8 @@ import (
 //go:embed session.md
 var sessionPrompt string
 
-//go:embed rewrite-pr.md
-var rewritePRPrompt string
-
-//go:embed rewrite-title.md
-var rewriteTitlePrompt string
+//go:embed blurb.md
+var blurbPrompt string
 
 const ModelFileName = "model.json"
 
@@ -31,13 +28,11 @@ type Prompt struct {
 var (
 	SessionPrompt = Prompt{Name: "session", Embedded: sessionPrompt}
 
-	RewritePRPrompt = Prompt{Name: "rewrite-pr", Embedded: rewritePRPrompt}
-
-	RewriteTitlePrompt = Prompt{Name: "rewrite-title", Embedded: rewriteTitlePrompt}
+	BlurbPrompt = Prompt{Name: "blurb", Embedded: blurbPrompt}
 )
 
 func Prompts() []Prompt {
-	return []Prompt{SessionPrompt, RewritePRPrompt, RewriteTitlePrompt}
+	return []Prompt{SessionPrompt, BlurbPrompt}
 }
 
 func (p Prompt) FileName() string { return p.Name + ".md" }

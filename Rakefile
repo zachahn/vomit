@@ -1,6 +1,6 @@
 BIN = "vomit"
 LDFLAGS = "-s -w"
-PROMPTS = %w[session rewrite-pr rewrite-title]
+PROMPTS = %w[session blurb]
 CONFIG_DIR = File.join(Dir.home, ".config", "vomit")
 EMBED_DIR = "internal/config"
 VERSION_FILE = "version.go"

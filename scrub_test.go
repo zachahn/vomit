@@ -13,9 +13,21 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zachahn/vomit/internal/config"
 )
 
 func runScrub(t *testing.T, input string, args ...string) string {
+	t.Helper()
+
+	got, err := runScrubErr(t, input, args...)
+	if err != nil {
+		t.Fatalf("cmdScrub = %v", err)
+	}
+	return got
+}
+
+func runScrubErr(t *testing.T, input string, args ...string) (string, error) {
 	t.Helper()
 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -36,19 +48,16 @@ func runScrub(t *testing.T, input string, args ...string) string {
 
 	oldIn, oldOut := os.Stdin, os.Stdout
 	os.Stdin, os.Stdout = in, out
-	err = cmdScrub(context.Background(), args)
+	runErr := cmdScrub(context.Background(), args)
 	os.Stdin, os.Stdout = oldIn, oldOut
 	in.Close()
-	if err != nil {
-		t.Fatalf("cmdScrub = %v", err)
-	}
 
 	body, err := os.ReadFile(out.Name())
 	out.Close()
 	if err != nil {
 		t.Fatalf("ReadFile = %v", err)
 	}
-	return strings.TrimSpace(string(body))
+	return strings.TrimSpace(string(body)), runErr
 }
 
 func flush(messageID string, index int, final bool, delta string) string {
@@ -326,5 +335,53 @@ func TestScrubGivesUpWhenTheModelGoesQuiet(t *testing.T) {
 
 	if !strings.Contains(got, unmodifiedMarker+" the model sent nothing for 60ms)") {
 		t.Errorf("output = %s, want the stall as the reason", got)
+	}
+}
+
+func TestScrubBlurbRewritesTheDraftOnStdin(t *testing.T) {
+	var system string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("Decode = %v", err)
+		}
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				system = m.Content
+			}
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"a clear description\"}}]}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	got := runScrub(t, "## Summary\nI have implemented the thing.\n", "-blurb", "-url", srv.URL, "-model", "m")
+
+	if got != "a clear description" {
+		t.Errorf("output = %q, want the rewrite", got)
+	}
+	if system != config.BlurbPrompt.Embedded {
+		t.Errorf("system prompt = %q, want the blurb prompt", system)
+	}
+}
+
+func TestScrubBlurbRefusesAnEmptyDraft(t *testing.T) {
+	_, err := runScrubErr(t, "  \n", "-blurb")
+
+	if err == nil || !strings.Contains(err.Error(), "nothing on stdin") {
+		t.Errorf("cmdScrub = %v, want it to say stdin was empty", err)
+	}
+}
+
+func TestScrubRefusesBothFormats(t *testing.T) {
+	_, err := runScrubErr(t, "", "-claude", "-blurb")
+
+	if err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("cmdScrub = %v, want it to refuse both flags", err)
 	}
 }
