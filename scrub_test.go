@@ -190,14 +190,34 @@ func TestScrubPrintsTheHookSetupWhenNothingPipesIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Executable = %v", err)
 	}
-	if !strings.Contains(got, `"command": "`+self+` scrub -claude"`) {
-		t.Errorf("output = %s, want the hook command to name %s", got, self)
-	}
 	if !strings.Contains(got, `"MessageDisplay"`) {
 		t.Errorf("output = %s, want the hook event named", got)
 	}
 	if strings.Contains(got, `"hookSpecificOutput"`) {
 		t.Errorf("output = %s, want no hook output", got)
+	}
+
+	start := strings.Index(got, "{")
+	end := strings.LastIndex(got, "}")
+	if start < 0 || end < start {
+		t.Fatalf("output = %s, want a json snippet", got)
+	}
+
+	var snippet struct {
+		MessageDisplay []struct {
+			Hooks []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		} `json:"MessageDisplay"`
+	}
+	if err := json.Unmarshal([]byte(got[start:end+1]), &snippet); err != nil {
+		t.Fatalf("the printed snippet is not valid json: %v\n%s", err, got)
+	}
+	if len(snippet.MessageDisplay) != 1 || len(snippet.MessageDisplay[0].Hooks) != 1 {
+		t.Fatalf("output = %s, want one MessageDisplay hook", got)
+	}
+	if want := self + " scrub -claude"; snippet.MessageDisplay[0].Hooks[0].Command != want {
+		t.Errorf("command = %q, want %q", snippet.MessageDisplay[0].Hooks[0].Command, want)
 	}
 }
 

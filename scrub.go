@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -32,7 +33,7 @@ var gatherWait = 3 * time.Second
 const hookSetupTemplate = `vomit scrub -claude reads a Claude Code MessageDisplay hook on stdin.
 nothing is piping into it, so there is nothing to scrub.
 
-to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
+to run vomit on every Claude Code message, add this to %s:
 
   "hooks": {
     "MessageDisplay": [
@@ -40,7 +41,7 @@ to run vomit on every Claude Code message, add this to ~/.claude/settings.json:
         "hooks": [
           {
             "type": "command",
-            "command": "%s scrub -claude",
+            "command": %s,
             "timeout": 60
           }
         ]
@@ -60,7 +61,22 @@ vomit reads stdin when a draft arrives on stdin and a file is named too.
 `
 
 func hookSetup() string {
-	return fmt.Sprintf(hookSetupTemplate, selfPath())
+	command, err := json.Marshal(selfPath() + " scrub -claude")
+	if err != nil {
+		command = []byte(`"vomit scrub -claude"`)
+	}
+	return fmt.Sprintf(hookSetupTemplate, settingsPath(), command)
+}
+
+func settingsPath() string {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return shortPath(filepath.Join(dir, "settings.json"))
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return filepath.Join("~", ".claude", "settings.json")
+	}
+	return shortPath(filepath.Join(home, ".claude", "settings.json"))
 }
 
 func stdinIsIdle() bool {

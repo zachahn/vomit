@@ -249,22 +249,28 @@ func TestRenderLabelsParts(t *testing.T) {
 }
 
 func escapeForTest(path string) string {
-	return strings.NewReplacer("/", "-", ".", "-").Replace(path)
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, path)
 }
 
 func TestProjectDirResolvesAgainstTheFilesystem(t *testing.T) {
 	root := t.TempDir()
-	for _, want := range []string{
-		"/Projects/spice-harvester",
-		"/Projects/Sites/spice.example.com",
-		"/Projects/Sietch Tabr",
+	for _, under := range []string{
+		"Projects/spice-harvester",
+		"Projects/Sites/spice.example.com",
+		"Projects/Sietch Tabr",
 	} {
-		if err := os.MkdirAll(filepath.Join(root, want), 0o755); err != nil {
+		want := filepath.Join(root, under)
+		if err := os.MkdirAll(want, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		name := escapeForTest(root + want)
-		if got := unescapeProjectDir(name); got != root+want {
-			t.Errorf("unescapeProjectDir(%q) = %q, want %q", name, got, root+want)
+		name := escapeForTest(want)
+		if got := unescapeProjectDir(name); got != want {
+			t.Errorf("unescapeProjectDir(%q) = %q, want %q", name, got, want)
 		}
 	}
 }
@@ -277,7 +283,7 @@ func TestProjectDirPicksAPathThatExists(t *testing.T) {
 		}
 	}
 
-	got := unescapeProjectDir(escapeForTest(root + "/spice-harvester"))
+	got := unescapeProjectDir(escapeForTest(filepath.Join(root, "spice-harvester")))
 	if _, err := os.Stat(got); err != nil {
 		t.Errorf("unescapeProjectDir gave %q, which does not exist: %v", got, err)
 	}

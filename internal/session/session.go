@@ -175,18 +175,28 @@ func peekMeta(path, fallbackCwd string) (title, cwd string) {
 	return title, cwd
 }
 
+type pathRoot struct {
+	dir  string
+	rest string
+}
+
 func unescapeProjectDir(name string) string {
-	if path, ok := findPath("", strings.TrimPrefix(name, "-")); ok {
-		return path
+	for _, r := range pathRoots(name) {
+		if r.rest == "" {
+			continue
+		}
+		if path, ok := findPath(r.dir, r.rest); ok {
+			return path
+		}
 	}
 	return name
 }
 
 func findPath(dir, rest string) (string, bool) {
 	if rest == "" {
-		return dir, dir != ""
+		return dir, true
 	}
-	entries, err := os.ReadDir(dir + "/")
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", false
 	}
@@ -196,12 +206,12 @@ func findPath(dir, rest string) (string, bool) {
 			continue
 		}
 		if len(rest) == n {
-			return dir + "/" + e.Name(), true
+			return filepath.Join(dir, e.Name()), true
 		}
 		if rest[n] != '-' {
 			continue
 		}
-		if path, ok := findPath(dir+"/"+e.Name(), rest[n+1:]); ok {
+		if path, ok := findPath(filepath.Join(dir, e.Name()), rest[n+1:]); ok {
 			return path, true
 		}
 	}

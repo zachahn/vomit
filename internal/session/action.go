@@ -116,17 +116,28 @@ func shortenPaths(s, cwd string) string {
 }
 
 func shortenPath(p, cwd string) string {
-	if cwd != "" && cwd != "/" {
-		if rel := strings.TrimPrefix(p, cwd+"/"); rel != p {
+	if cwd != "" {
+		if rel, ok := under(p, cwd); ok {
 			return rel
 		}
 	}
 	if home := homeDir(); home != "" {
-		if rel := strings.TrimPrefix(p, home+"/"); rel != p {
-			return "~/" + rel
+		if rel, ok := under(p, home); ok {
+			return "~" + string(os.PathSeparator) + rel
 		}
 	}
 	return p
+}
+
+func under(p, dir string) (string, bool) {
+	if len(p) <= len(dir) || !strings.HasPrefix(p, dir) || !isSeparator(p[len(dir)]) {
+		return "", false
+	}
+	return p[len(dir)+1:], true
+}
+
+func isSeparator(b byte) bool {
+	return b == os.PathSeparator || b == '/'
 }
 
 var (
