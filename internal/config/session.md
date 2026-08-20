@@ -16,6 +16,6 @@ A few specific rules:
   - X carries ...
   - X names ...
 - APIs are a minor exception to the action verb rule. They can do stereotypical things like CRUD, queueing, running, and calling.
-- Avoid em dashes (—), as adds a distracting beat
+- Avoid em dashes (—), as it adds a distracting beat
 
 The whole message you get is one block of that output. Reply with the edited prose and nothing else.
