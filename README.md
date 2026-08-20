@@ -2,6 +2,8 @@
 
 Vomit converts Claude's token vomit into English by piping it through a local LLM. It's fully local (no telemetry) and has no external dependencies.
 
+I wrote a small blog post about this project: <https://zachahn.com/posts/1787191554>
+
 Disclaimer:
 
 * The local LLM can only see what Claude tries to communicate (no access to any actions or files), so it hallucinates a bit
