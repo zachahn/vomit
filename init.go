@@ -16,6 +16,8 @@ import (
 	"github.com/zachahn/vomit/internal/llm"
 )
 
+const defaultOllamaURL = "http://127.0.0.1:11434"
+
 func cmdInit(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	endpoint := addEndpointFlags(fs)
@@ -41,10 +43,12 @@ func cmdInit(ctx context.Context, args []string) error {
 	asking := !*quiet && onATerminal()
 
 	if asking && *endpoint.url == "" {
-		if m.BaseURL == "" {
+		suggested := m.BaseURL
+		if suggested == "" {
 			fmt.Println("the server that runs the model, for example http://127.0.0.1:11434")
+			suggested = defaultOllamaURL
 		}
-		answer, err := ask(ctx, "server", m.BaseURL)
+		answer, err := ask(ctx, "server", suggested)
 		if err != nil {
 			return err
 		}

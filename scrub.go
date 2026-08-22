@@ -97,6 +97,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
 	stall := fs.Duration("stall", 15*time.Second, "give up once the model stops sending for this long")
+	gather := fs.Duration("gather", gatherWait, "how long to wait for all parts of a message to arrive")
 	rest, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -152,7 +153,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 		store.Sweep(sweepAge)
 	}()
 
-	raw, whole, err := store.Read(in.MessageID, in.Index, gatherWait)
+	raw, whole, err := store.Read(in.MessageID, in.Index, *gather)
 	if err != nil {
 		return hook.Unchanged(os.Stdout)
 	}
