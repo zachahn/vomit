@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -502,5 +503,113 @@ func TestScrubRefusesBothFormats(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "not both") {
 		t.Errorf("cmdScrub = %v, want it to refuse both flags", err)
+	}
+}
+
+func TestScrubBlurbRewritesTheDraftInPlace(t *testing.T) {
+	var user string
+	url := blurbModel(t, "a clear description", nil, &user)
+	path := draftFile(t, "## Summary\nI have implemented the thing.\n")
+
+	got := runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", path)
+
+	if got != "" {
+		t.Errorf("output = %q, want nothing on stdout", got)
+	}
+	if user != "## Summary\nI have implemented the thing.\n" {
+		t.Errorf("draft sent = %q, want the file", user)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile = %v", err)
+	}
+	if string(body) != "a clear description\n" {
+		t.Errorf("file = %q, want the rewrite", body)
+	}
+}
+
+func TestScrubBlurbInPlaceLeavesNoTempFileBehind(t *testing.T) {
+	url := blurbModel(t, "a clear description", nil, nil)
+	path := draftFile(t, "the draft\n")
+
+	runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", path)
+
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("ReadDir = %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+		t.Errorf("directory holds %v, want only the draft", entries)
+	}
+}
+
+func TestScrubBlurbInPlaceKeepsTheDraftWhenTheModelFails(t *testing.T) {
+	path := draftFile(t, "the draft\n")
+
+	_, err := runScrubIdleErr(t, "-blurb", "-in-place", path)
+
+	if err == nil {
+		t.Fatalf("cmdScrub = nil, want the missing endpoint reported")
+	}
+	body, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatalf("ReadFile = %v", readErr)
+	}
+	if string(body) != "the draft\n" {
+		t.Errorf("file = %q, want the draft untouched", body)
+	}
+}
+
+func TestScrubBlurbInPlaceKeepsTheFilePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows does not carry unix permission bits")
+	}
+	url := blurbModel(t, "a clear description", nil, nil)
+	path := draftFile(t, "the draft\n")
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatalf("Chmod = %v", err)
+	}
+
+	runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", path)
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("Stat = %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600", info.Mode().Perm())
+	}
+}
+
+func TestScrubBlurbInPlaceNeedsAFile(t *testing.T) {
+	_, err := runScrubIdleErr(t, "-blurb", "-in-place")
+
+	if err == nil || !strings.Contains(err.Error(), "-in-place DRAFT") {
+		t.Errorf("cmdScrub = %v, want the usage line", err)
+	}
+}
+
+func TestScrubBlurbInPlaceRefusesADraftOnStdin(t *testing.T) {
+	path := draftFile(t, "the file draft\n")
+
+	_, err := runScrubErr(t, "the piped draft\n", "-blurb", "-in-place", path)
+
+	if err == nil || !strings.Contains(err.Error(), "no draft on stdin") {
+		t.Fatalf("cmdScrub = %v, want it to refuse the piped draft", err)
+	}
+	body, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatalf("ReadFile = %v", readErr)
+	}
+	if string(body) != "the file draft\n" {
+		t.Errorf("file = %q, want the draft untouched", body)
+	}
+}
+
+func TestScrubInPlaceNeedsBlurb(t *testing.T) {
+	_, err := runScrubIdleErr(t, "-claude", "-in-place")
+
+	if err == nil || !strings.Contains(err.Error(), "-in-place only works with -blurb") {
+		t.Errorf("cmdScrub = %v, want it to refuse -in-place", err)
 	}
 }

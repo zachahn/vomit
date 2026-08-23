@@ -26,6 +26,8 @@ const (
 
 	unmodifiedMarker = "(Unmodified:"
 	reasonLimit      = 200
+
+	fromStdin = "on stdin"
 )
 
 var gatherWait = 3 * time.Second
@@ -55,9 +57,11 @@ and writes the rewrite to stdout.
 
 usage:
   vomit scrub -blurb DRAFT.md
+  vomit scrub -blurb -in-place DRAFT.md
   cat DRAFT.md | vomit scrub -blurb
 
 vomit reads stdin when a draft arrives on stdin and a file is named too.
+-in-place rewrites the named file instead, so it takes no draft on stdin.
 `
 
 func hookSetup() string {
@@ -93,6 +97,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 	endpoint := addEndpointFlags(fs)
 	claude := fs.Bool("claude", false, "read a Claude Code MessageDisplay hook on stdin")
 	blurb := fs.Bool("blurb", false, "rewrite a pull request description read from a file or stdin")
+	inPlace := fs.Bool("in-place", false, "write the rewrite back over the draft file")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
@@ -114,7 +119,10 @@ func cmdScrub(ctx context.Context, args []string) error {
 		if len(rest) == 1 {
 			path = rest[0]
 		}
-		return scrubBlurb(ctx, endpoint, path, *timeout, *stall)
+		return scrubBlurb(ctx, endpoint, path, *inPlace, *timeout, *stall)
+	}
+	if *inPlace {
+		return errors.New("-in-place only works with -blurb")
 	}
 	if len(rest) > 0 {
 		return fmt.Errorf("vomit scrub takes no arguments, got %q", rest[0])
@@ -171,7 +179,11 @@ func cmdScrub(ctx context.Context, args []string) error {
 	return hook.Display(os.Stdout, said)
 }
 
-func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, budget, stall time.Duration) error {
+func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, inPlace bool, budget, stall time.Duration) error {
+	if inPlace && path == "" {
+		return errors.New("usage: vomit scrub -blurb -in-place DRAFT")
+	}
+
 	draft, where, err := readDraft(path)
 	if err != nil {
 		return err
@@ -179,6 +191,9 @@ func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, budge
 	if where == "" {
 		fmt.Fprint(os.Stdout, blurbUsage)
 		return nil
+	}
+	if inPlace && where == fromStdin {
+		return errors.New("-in-place rewrites the named file, so it takes no draft on stdin")
 	}
 	if strings.TrimSpace(draft) == "" {
 		return fmt.Errorf("nothing %s (usage: vomit scrub -blurb DRAFT)", where)
@@ -189,10 +204,42 @@ func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, budge
 		return err
 	}
 
+	if inPlace {
+		return replace(path, said+"\n")
+	}
+
 	out := bufio.NewWriter(os.Stdout)
 	defer out.Flush()
 	fmt.Fprintln(out, said)
 	return nil
+}
+
+func replace(path, body string) error {
+	perm := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		perm = info.Mode().Perm()
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".vomit-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+
+	_, err = io.WriteString(tmp, body)
+	if err == nil {
+		err = tmp.Chmod(perm)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func readDraft(path string) (draft, where string, err error) {
@@ -201,7 +248,7 @@ func readDraft(path string) (draft, where string, err error) {
 		if err != nil {
 			return "", "", err
 		}
-		return string(body), "on stdin", nil
+		return string(body), fromStdin, nil
 	}
 	if path == "" {
 		return "", "", nil
