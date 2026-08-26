@@ -281,7 +281,7 @@ func TestScrubSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 	if !strings.Contains(got, "I am going to delete the file") || !strings.Contains(got, "Done.") {
 		t.Errorf("output = %s, want the partial message", got)
 	}
-	if !strings.Contains(got, unmodifiedMarker+" part of the message never arrived)") {
+	if !strings.Contains(got, unmodifiedMarker+" part of the message never arrived") {
 		t.Errorf("output = %s, want the missing flush as the reason", got)
 	}
 }
@@ -356,7 +356,7 @@ func TestScrubGivesUpWhenTheModelPassesTheBudget(t *testing.T) {
 	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
 	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
 
-	if !strings.Contains(got, unmodifiedMarker+" the model took longer than 40ms)") {
+	if !strings.Contains(got, unmodifiedMarker+" the model took longer than 40ms") {
 		t.Errorf("output = %s, want the budget as the reason", got)
 	}
 }
@@ -369,7 +369,7 @@ func TestScrubGivesUpWhenTheModelGoesQuiet(t *testing.T) {
 	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
 	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
 
-	if !strings.Contains(got, unmodifiedMarker+" the model sent nothing for 60ms)") {
+	if !strings.Contains(got, unmodifiedMarker+" the model sent nothing for 60ms") {
 		t.Errorf("output = %s, want the stall as the reason", got)
 	}
 }

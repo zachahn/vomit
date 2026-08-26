@@ -24,7 +24,7 @@ const (
 	bufferDirName = "vomit-messages"
 	sweepAge      = time.Hour
 
-	unmodifiedMarker = "(Unmodified:"
+	unmodifiedMarker = "(vmt) Unmodified:"
 	reasonLimit      = 200
 
 	fromStdin = "on stdin"
@@ -261,7 +261,7 @@ func readDraft(path string) (draft, where string, err error) {
 }
 
 func unmodified(raw, why string) string {
-	return strings.TrimRight(raw, " \t\r\n") + "\n\n" + unmodifiedMarker + " " + why + ")"
+	return strings.TrimRight(raw, " \t\r\n") + "\n\n" + unmodifiedMarker + " " + why
 }
 
 func reason(err error) string {
