@@ -24,8 +24,9 @@ const (
 	bufferDirName = "vomit-messages"
 	sweepAge      = time.Hour
 
-	unmodifiedMarker = "(vmt) unmodified:"
-	processingNotice = "(vmt) processing...\n\n"
+	tag              = "(vmt)"
+	unmodifiedMarker = tag + " unmodified:"
+	processingNotice = tag + " processing...\n\n"
 	reasonLimit      = 200
 
 	fromStdin = "on stdin"
