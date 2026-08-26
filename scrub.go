@@ -24,7 +24,8 @@ const (
 	bufferDirName = "vomit-messages"
 	sweepAge      = time.Hour
 
-	unmodifiedMarker = "(vmt) Unmodified:"
+	unmodifiedMarker = "(vmt) unmodified:"
+	processingNotice = "(vmt) processing...\n\n"
 	reasonLimit      = 200
 
 	fromStdin = "on stdin"
@@ -151,6 +152,9 @@ func cmdScrub(ctx context.Context, args []string) error {
 	}
 
 	if !in.Final {
+		if in.Index == 0 {
+			return hook.Display(os.Stdout, processingNotice)
+		}
 		return hook.Display(os.Stdout, "")
 	}
 

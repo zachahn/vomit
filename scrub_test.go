@@ -120,6 +120,11 @@ func flush(messageID string, index int, final bool, delta string) string {
 func TestScrubHidesEveryFlushBeforeTheLast(t *testing.T) {
 	buf := t.TempDir()
 	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
+	if !strings.Contains(got, `"displayContent":"(vmt) processing...\n\n"`) {
+		t.Errorf("output = %s, want the processing notice", got)
+	}
+
+	got = runScrub(t, flush("m-1", 1, false, "another line\n"), "-claude", "-dir", buf, "-keep")
 	if !strings.Contains(got, `"displayContent":""`) {
 		t.Errorf("output = %s, want an empty displayContent", got)
 	}
