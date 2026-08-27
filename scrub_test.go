@@ -301,6 +301,45 @@ func TestScrubStatesTheStatusAboveAnUnmodifiedMessage(t *testing.T) {
 	}
 }
 
+func TestScrubQuietSaysNothingAboutARewrite(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-quiet", "-dir", t.TempDir(), "-url", url, "-model", "m")
+
+	if !strings.Contains(got, `"displayContent":"plain english"`) {
+		t.Errorf("output = %s, want the translation on its own", got)
+	}
+}
+
+func TestScrubQuietHidesTheBufferingNotice(t *testing.T) {
+	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-quiet", "-dir", t.TempDir(), "-keep")
+
+	if !strings.Contains(got, `"displayContent":""`) {
+		t.Errorf("output = %s, want an empty displayContent", got)
+	}
+}
+
+func TestScrubQuietStatesTheStatusAboveAnUnmodifiedMessage(t *testing.T) {
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-quiet", "-dir", t.TempDir())
+
+	want := `"displayContent":"*(vmt) unmodified: no server configured`
+	if !strings.Contains(got, want) {
+		t.Errorf("output = %s, want %s", got, want)
+	}
+	if !strings.Contains(got, `\n\na whole line"`) {
+		t.Errorf("output = %s, want the raw message under the status line", got)
+	}
+}
+
+func TestScrubQuietNeedsClaude(t *testing.T) {
+	_, err := runScrubIdleErr(t, "-blurb", "-quiet")
+
+	if err == nil || !strings.Contains(err.Error(), "-quiet only works with -claude") {
+		t.Errorf("cmdScrub = %v, want it to refuse -quiet", err)
+	}
+}
+
 func TestScrubSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 	shortGatherWait(t)
 	hits := 0

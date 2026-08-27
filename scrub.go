@@ -101,6 +101,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 	blurb := fs.Bool("blurb", false, "rewrite a pull request description read from a file or stdin")
 	inPlace := fs.Bool("in-place", false, "write the rewrite back over the draft file")
 	keep := fs.Bool("keep", false, "leave the buffered message on disk after the final flush")
+	quiet := fs.Bool("quiet", false, "say nothing about a message that was rewritten")
 	dir := fs.String("dir", "", "where to buffer messages (default "+bufferDir()+")")
 	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
 	stall := fs.Duration("stall", 15*time.Second, "give up once the model stops sending for this long")
@@ -112,6 +113,9 @@ func cmdScrub(ctx context.Context, args []string) error {
 
 	if *claude && *blurb {
 		return errors.New("pass -claude or -blurb, not both")
+	}
+	if *quiet && !*claude {
+		return errors.New("-quiet only works with -claude")
 	}
 	if *blurb {
 		if len(rest) > 1 {
@@ -153,7 +157,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 	}
 
 	if !in.Final {
-		if in.Index == 0 {
+		if in.Index == 0 && !*quiet {
 			return hook.Display(os.Stdout, italic(bufferingNotice))
 		}
 		return hook.Display(os.Stdout, "")
@@ -171,21 +175,27 @@ func cmdScrub(ctx context.Context, args []string) error {
 		return hook.Unchanged(os.Stdout)
 	}
 	if strings.TrimSpace(raw) == "" {
-		return hook.Display(os.Stdout, notice(in.Index, "nothing to scrub"))
+		return hook.Display(os.Stdout, notice(in.Index, *quiet, "nothing to scrub"))
 	}
 	if !whole {
-		return hook.Display(os.Stdout, unmodified(in.Index, raw, "part of the message never arrived"))
+		return hook.Display(os.Stdout, unmodified(in.Index, *quiet, raw, "part of the message never arrived"))
 	}
 
 	began := time.Now()
 	said, err := translate(ctx, endpoint, config.SessionPrompt, raw, *timeout, *stall)
 	if err != nil {
-		return hook.Display(os.Stdout, unmodified(in.Index, raw, reason(err)))
+		return hook.Display(os.Stdout, unmodified(in.Index, *quiet, raw, reason(err)))
 	}
-	return hook.Display(os.Stdout, notice(in.Index, took(time.Since(began)))+said)
+	if *quiet {
+		return hook.Display(os.Stdout, said)
+	}
+	return hook.Display(os.Stdout, notice(in.Index, *quiet, took(time.Since(began)))+said)
 }
 
-func notice(index int, how string) string {
+func notice(index int, quiet bool, how string) string {
+	if quiet {
+		return italic(tag+" "+how) + "\n\n"
+	}
 	head := ""
 	if index == 0 {
 		head = italic(bufferingNotice)
@@ -282,8 +292,8 @@ func readDraft(path string) (draft, where string, err error) {
 	return string(body), "in " + path, nil
 }
 
-func unmodified(index int, raw, why string) string {
-	return notice(index, unmodifiedMarker+" "+why) + strings.TrimRight(raw, " \t\r\n")
+func unmodified(index int, quiet bool, raw, why string) string {
+	return notice(index, quiet, unmodifiedMarker+" "+why) + strings.TrimRight(raw, " \t\r\n")
 }
 
 func reason(err error) string {
