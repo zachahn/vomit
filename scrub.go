@@ -26,7 +26,7 @@ const (
 
 	tag              = "(vmt)"
 	unmodifiedMarker = "unmodified:"
-	processingNotice = tag + " processing..."
+	bufferingNotice  = tag + " buffering..."
 	reasonLimit      = 200
 
 	fromStdin = "on stdin"
@@ -154,7 +154,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 
 	if !in.Final {
 		if in.Index == 0 {
-			return hook.Display(os.Stdout, processingNotice)
+			return hook.Display(os.Stdout, bufferingNotice)
 		}
 		return hook.Display(os.Stdout, "")
 	}
@@ -188,13 +188,13 @@ func cmdScrub(ctx context.Context, args []string) error {
 func notice(index int, how string) string {
 	head := ""
 	if index == 0 {
-		head = processingNotice
+		head = bufferingNotice
 	}
 	return head + " " + how + "\n\n"
 }
 
 func took(d time.Duration) string {
-	return fmt.Sprintf("done in %.1f seconds", d.Seconds())
+	return fmt.Sprintf("rewrote in %.1f seconds", d.Seconds())
 }
 
 func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, inPlace bool, budget, stall time.Duration) error {

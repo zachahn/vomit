@@ -120,8 +120,8 @@ func flush(messageID string, index int, final bool, delta string) string {
 func TestScrubHidesEveryFlushBeforeTheLast(t *testing.T) {
 	buf := t.TempDir()
 	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
-	if !strings.Contains(got, `"displayContent":"(vmt) processing..."`) {
-		t.Errorf("output = %s, want the processing notice", got)
+	if !strings.Contains(got, `"displayContent":"(vmt) buffering..."`) {
+		t.Errorf("output = %s, want the buffering notice", got)
 	}
 
 	got = runScrub(t, flush("m-1", 1, false, "another line\n"), "-claude", "-dir", buf, "-keep")
@@ -263,7 +263,7 @@ func TestScrubTranslatesAWholeMessage(t *testing.T) {
 	if hits != 1 {
 		t.Errorf("the model was called %d times, want 1", hits)
 	}
-	if !strings.Contains(got, `"displayContent":" done in `) {
+	if !strings.Contains(got, `"displayContent":" rewrote in `) {
 		t.Errorf("output = %s, want the status line finished off", got)
 	}
 	if !strings.Contains(got, "seconds\\n\\nplain english") {
@@ -280,7 +280,7 @@ func TestScrubStatesTheStatusOnAOneFlushMessage(t *testing.T) {
 
 	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m")
 
-	if !strings.Contains(got, `"displayContent":"(vmt) processing... done in `) {
+	if !strings.Contains(got, `"displayContent":"(vmt) buffering... rewrote in `) {
 		t.Errorf("output = %s, want the whole status line", got)
 	}
 	if !strings.Contains(got, "seconds\\n\\nplain english") {
@@ -292,7 +292,7 @@ func TestScrubStatesTheStatusAboveAnUnmodifiedMessage(t *testing.T) {
 	buf := t.TempDir()
 	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", buf)
 
-	want := `"displayContent":"(vmt) processing... unmodified: no server configured`
+	want := `"displayContent":"(vmt) buffering... unmodified: no server configured`
 	if !strings.Contains(got, want) {
 		t.Errorf("output = %s, want %s", got, want)
 	}
