@@ -25,8 +25,8 @@ const (
 	sweepAge      = time.Hour
 
 	tag              = "(vmt)"
-	unmodifiedMarker = tag + " unmodified:"
-	processingNotice = tag + " processing...\n\n"
+	unmodifiedMarker = "unmodified:"
+	processingNotice = tag + " processing..."
 	reasonLimit      = 200
 
 	fromStdin = "on stdin"
@@ -171,17 +171,30 @@ func cmdScrub(ctx context.Context, args []string) error {
 		return hook.Unchanged(os.Stdout)
 	}
 	if strings.TrimSpace(raw) == "" {
-		return hook.Display(os.Stdout, raw)
+		return hook.Display(os.Stdout, notice(in.Index, "nothing to scrub"))
 	}
 	if !whole {
-		return hook.Display(os.Stdout, unmodified(raw, "part of the message never arrived"))
+		return hook.Display(os.Stdout, unmodified(in.Index, raw, "part of the message never arrived"))
 	}
 
+	began := time.Now()
 	said, err := translate(ctx, endpoint, config.SessionPrompt, raw, *timeout, *stall)
 	if err != nil {
-		return hook.Display(os.Stdout, unmodified(raw, reason(err)))
+		return hook.Display(os.Stdout, unmodified(in.Index, raw, reason(err)))
 	}
-	return hook.Display(os.Stdout, said)
+	return hook.Display(os.Stdout, notice(in.Index, took(time.Since(began)))+said)
+}
+
+func notice(index int, how string) string {
+	head := ""
+	if index == 0 {
+		head = processingNotice
+	}
+	return head + " " + how + "\n\n"
+}
+
+func took(d time.Duration) string {
+	return fmt.Sprintf("done in %.1f seconds", d.Seconds())
 }
 
 func scrubBlurb(ctx context.Context, endpoint *endpointFlags, path string, inPlace bool, budget, stall time.Duration) error {
@@ -265,8 +278,8 @@ func readDraft(path string) (draft, where string, err error) {
 	return string(body), "in " + path, nil
 }
 
-func unmodified(raw, why string) string {
-	return strings.TrimRight(raw, " \t\r\n") + "\n\n" + unmodifiedMarker + " " + why
+func unmodified(index int, raw, why string) string {
+	return notice(index, unmodifiedMarker+" "+why) + strings.TrimRight(raw, " \t\r\n")
 }
 
 func reason(err error) string {

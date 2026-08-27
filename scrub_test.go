@@ -120,7 +120,7 @@ func flush(messageID string, index int, final bool, delta string) string {
 func TestScrubHidesEveryFlushBeforeTheLast(t *testing.T) {
 	buf := t.TempDir()
 	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-keep")
-	if !strings.Contains(got, `"displayContent":"(vmt) processing...\n\n"`) {
+	if !strings.Contains(got, `"displayContent":"(vmt) processing..."`) {
 		t.Errorf("output = %s, want the processing notice", got)
 	}
 
@@ -263,11 +263,41 @@ func TestScrubTranslatesAWholeMessage(t *testing.T) {
 	if hits != 1 {
 		t.Errorf("the model was called %d times, want 1", hits)
 	}
-	if !strings.Contains(got, "plain english") {
-		t.Errorf("output = %s, want the translation", got)
+	if !strings.Contains(got, `"displayContent":" done in `) {
+		t.Errorf("output = %s, want the status line finished off", got)
+	}
+	if !strings.Contains(got, "seconds\\n\\nplain english") {
+		t.Errorf("output = %s, want the translation under the status line", got)
 	}
 	if strings.Contains(got, unmodifiedMarker) {
 		t.Errorf("output = %s, want no %s on a translation", got, unmodifiedMarker)
+	}
+}
+
+func TestScrubStatesTheStatusOnAOneFlushMessage(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m")
+
+	if !strings.Contains(got, `"displayContent":"(vmt) processing... done in `) {
+		t.Errorf("output = %s, want the whole status line", got)
+	}
+	if !strings.Contains(got, "seconds\\n\\nplain english") {
+		t.Errorf("output = %s, want the translation under the status line", got)
+	}
+}
+
+func TestScrubStatesTheStatusAboveAnUnmodifiedMessage(t *testing.T) {
+	buf := t.TempDir()
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", buf)
+
+	want := `"displayContent":"(vmt) processing... unmodified: no server configured`
+	if !strings.Contains(got, want) {
+		t.Errorf("output = %s, want %s", got, want)
+	}
+	if !strings.Contains(got, `\n\na whole line"`) {
+		t.Errorf("output = %s, want the raw message under the status line", got)
 	}
 }
 
