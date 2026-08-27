@@ -154,7 +154,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 
 	if !in.Final {
 		if in.Index == 0 {
-			return hook.Display(os.Stdout, bufferingNotice)
+			return hook.Display(os.Stdout, italic(bufferingNotice))
 		}
 		return hook.Display(os.Stdout, "")
 	}
@@ -188,9 +188,13 @@ func cmdScrub(ctx context.Context, args []string) error {
 func notice(index int, how string) string {
 	head := ""
 	if index == 0 {
-		head = bufferingNotice
+		head = italic(bufferingNotice)
 	}
-	return head + " " + how + "\n\n"
+	return head + " " + italic(how) + "\n\n"
+}
+
+func italic(s string) string {
+	return "*" + s + "*"
 }
 
 func took(d time.Duration) string {
