@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/zachahn/vomit/internal/buffer"
 	"github.com/zachahn/vomit/internal/config"
@@ -28,6 +29,7 @@ const (
 	unmodifiedMarker = "unmodified:"
 	bufferingNotice  = tag + " buffering..."
 	reasonLimit      = 200
+	ignoreLenDefault = 200
 
 	fromStdin = "on stdin"
 )
@@ -106,6 +108,7 @@ func cmdScrub(ctx context.Context, args []string) error {
 	timeout := fs.Duration("timeout", 45*time.Second, "give up on the model after this long")
 	stall := fs.Duration("stall", 15*time.Second, "give up once the model stops sending for this long")
 	gather := fs.Duration("gather", gatherWait, "how long to wait for all parts of a message to arrive")
+	ignoreLen := fs.Int("ignore-len", ignoreLenDefault, "print messages this many characters or shorter as they are")
 	rest, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -179,6 +182,10 @@ func cmdScrub(ctx context.Context, args []string) error {
 	}
 	if !whole {
 		return hook.Display(os.Stdout, unmodified(in.Index, *quiet, raw, "part of the message never arrived"))
+	}
+
+	if utf8.RuneCountInString(strings.TrimSpace(raw)) <= *ignoreLen {
+		return hook.Display(os.Stdout, unmodified(in.Index, *quiet, raw, "did not revise short message"))
 	}
 
 	began := time.Now()

@@ -257,8 +257,8 @@ func TestScrubTranslatesAWholeMessage(t *testing.T) {
 	url := fakeModel(t, "plain english", &hits)
 	buf := t.TempDir()
 
-	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-url", url, "-model", "m")
-	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-url", url, "-model", "m")
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0")
+	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0")
 
 	if hits != 1 {
 		t.Errorf("the model was called %d times, want 1", hits)
@@ -278,7 +278,7 @@ func TestScrubStatesTheStatusOnAOneFlushMessage(t *testing.T) {
 	hits := 0
 	url := fakeModel(t, "plain english", &hits)
 
-	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m")
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m", "-ignore-len", "0")
 
 	if !strings.Contains(got, `"displayContent":"*(vmt) buffering...* *rewrote in `) {
 		t.Errorf("output = %s, want the whole status line", got)
@@ -290,7 +290,7 @@ func TestScrubStatesTheStatusOnAOneFlushMessage(t *testing.T) {
 
 func TestScrubStatesTheStatusAboveAnUnmodifiedMessage(t *testing.T) {
 	buf := t.TempDir()
-	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", buf)
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", buf, "-ignore-len", "0")
 
 	want := `"displayContent":"*(vmt) buffering...* *unmodified: no server configured`
 	if !strings.Contains(got, want) {
@@ -305,7 +305,7 @@ func TestScrubQuietSaysNothingAboutARewrite(t *testing.T) {
 	hits := 0
 	url := fakeModel(t, "plain english", &hits)
 
-	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-quiet", "-dir", t.TempDir(), "-url", url, "-model", "m")
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-quiet", "-dir", t.TempDir(), "-url", url, "-model", "m", "-ignore-len", "0")
 
 	if !strings.Contains(got, `"displayContent":"plain english"`) {
 		t.Errorf("output = %s, want the translation on its own", got)
@@ -321,7 +321,7 @@ func TestScrubQuietHidesTheBufferingNotice(t *testing.T) {
 }
 
 func TestScrubQuietStatesTheStatusAboveAnUnmodifiedMessage(t *testing.T) {
-	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-quiet", "-dir", t.TempDir())
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-quiet", "-dir", t.TempDir(), "-ignore-len", "0")
 
 	want := `"displayContent":"*(vmt) unmodified: no server configured`
 	if !strings.Contains(got, want) {
@@ -346,8 +346,8 @@ func TestScrubSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 	url := fakeModel(t, "plain english", &hits)
 	buf := t.TempDir()
 
-	runScrub(t, flush("m-1", 0, false, "I am going to delete the file"), "-claude", "-dir", buf, "-url", url, "-model", "m")
-	got := runScrub(t, flush("m-1", 2, true, "Done."), "-claude", "-dir", buf, "-url", url, "-model", "m")
+	runScrub(t, flush("m-1", 0, false, "I am going to delete the file"), "-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0")
+	got := runScrub(t, flush("m-1", 2, true, "Done."), "-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0")
 
 	if hits != 0 {
 		t.Errorf("the model was called %d times, want 0", hits)
@@ -362,8 +362,8 @@ func TestScrubSkipsTheModelWhenAFlushIsMissing(t *testing.T) {
 
 func TestScrubMarksTheRawMessageWhenTheModelIsUnreachable(t *testing.T) {
 	buf := t.TempDir()
-	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf)
-	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf)
+	runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-dir", buf, "-ignore-len", "0")
+	got := runScrub(t, flush("m-1", 1, true, "the end"), "-claude", "-dir", buf, "-ignore-len", "0")
 
 	if !strings.Contains(got, unmodifiedMarker) {
 		t.Errorf("output = %s, want it marked %s", got, unmodifiedMarker)
@@ -413,7 +413,7 @@ func TestScrubWaitsOutASlowFirstToken(t *testing.T) {
 	url := slowModel(t, 150*time.Millisecond, "plain english", false)
 	buf := t.TempDir()
 
-	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-timeout", "5s", "-stall", "40ms"}
+	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0", "-timeout", "5s", "-stall", "40ms"}
 	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
 	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
 
@@ -426,7 +426,7 @@ func TestScrubGivesUpWhenTheModelPassesTheBudget(t *testing.T) {
 	url := slowModel(t, 300*time.Millisecond, "plain english", false)
 	buf := t.TempDir()
 
-	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-timeout", "40ms", "-stall", "30ms"}
+	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0", "-timeout", "40ms", "-stall", "30ms"}
 	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
 	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
 
@@ -439,7 +439,7 @@ func TestScrubGivesUpWhenTheModelGoesQuiet(t *testing.T) {
 	url := slowModel(t, 0, "plain english", true)
 	buf := t.TempDir()
 
-	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-timeout", "10s", "-stall", "60ms"}
+	args := []string{"-claude", "-dir", buf, "-url", url, "-model", "m", "-ignore-len", "0", "-timeout", "10s", "-stall", "60ms"}
 	runScrub(t, flush("m-1", 0, false, "a line\n"), args...)
 	got := runScrub(t, flush("m-1", 1, true, "the end"), args...)
 
@@ -488,7 +488,7 @@ func TestScrubBlurbRewritesTheDraftOnStdin(t *testing.T) {
 	var system string
 	url := blurbModel(t, "a clear description", &system, nil)
 
-	got := runScrub(t, "## Summary\nI have implemented the thing.\n", "-blurb", "-url", url, "-model", "m")
+	got := runScrub(t, "## Summary\nI have implemented the thing.\n", "-blurb", "-url", url, "-model", "m", "-ignore-len", "0")
 
 	if got != "a clear description" {
 		t.Errorf("output = %q, want the rewrite", got)
@@ -503,7 +503,7 @@ func TestScrubBlurbRewritesTheDraftInAFile(t *testing.T) {
 	url := blurbModel(t, "a clear description", nil, &user)
 	path := draftFile(t, "## Summary\nI have implemented the thing.\n")
 
-	got := runScrubIdle(t, "-blurb", "-url", url, "-model", "m", path)
+	got := runScrubIdle(t, "-blurb", "-url", url, "-model", "m", "-ignore-len", "0", path)
 
 	if got != "a clear description" {
 		t.Errorf("output = %q, want the rewrite", got)
@@ -518,7 +518,7 @@ func TestScrubBlurbReadsStdinOverTheFile(t *testing.T) {
 	url := blurbModel(t, "a clear description", nil, &user)
 	path := draftFile(t, "the file draft\n")
 
-	got := runScrub(t, "the piped draft\n", "-blurb", "-url", url, "-model", "m", path)
+	got := runScrub(t, "the piped draft\n", "-blurb", "-url", url, "-model", "m", "-ignore-len", "0", path)
 
 	if got != "a clear description" {
 		t.Errorf("output = %q, want the rewrite", got)
@@ -585,7 +585,7 @@ func TestScrubBlurbRewritesTheDraftInPlace(t *testing.T) {
 	url := blurbModel(t, "a clear description", nil, &user)
 	path := draftFile(t, "## Summary\nI have implemented the thing.\n")
 
-	got := runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", path)
+	got := runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", "-ignore-len", "0", path)
 
 	if got != "" {
 		t.Errorf("output = %q, want nothing on stdout", got)
@@ -606,7 +606,7 @@ func TestScrubBlurbInPlaceLeavesNoTempFileBehind(t *testing.T) {
 	url := blurbModel(t, "a clear description", nil, nil)
 	path := draftFile(t, "the draft\n")
 
-	runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", path)
+	runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", "-ignore-len", "0", path)
 
 	entries, err := os.ReadDir(filepath.Dir(path))
 	if err != nil {
@@ -644,7 +644,7 @@ func TestScrubBlurbInPlaceKeepsTheFilePermissions(t *testing.T) {
 		t.Fatalf("Chmod = %v", err)
 	}
 
-	runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", path)
+	runScrubIdle(t, "-blurb", "-in-place", "-url", url, "-model", "m", "-ignore-len", "0", path)
 
 	info, err := os.Stat(path)
 	if err != nil {
@@ -685,5 +685,51 @@ func TestScrubInPlaceNeedsBlurb(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "-in-place only works with -blurb") {
 		t.Errorf("cmdScrub = %v, want it to refuse -in-place", err)
+	}
+}
+
+func TestScrubPrintsAShortMessageAsItIs(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m")
+
+	if hits != 0 {
+		t.Errorf("the model was called %d times, want 0", hits)
+	}
+	if !strings.Contains(got, unmodifiedMarker+" did not revise short message") {
+		t.Errorf("output = %s, want the short message noted", got)
+	}
+	if !strings.Contains(got, `\n\na whole line"`) {
+		t.Errorf("output = %s, want the raw message under the status line", got)
+	}
+}
+
+func TestScrubIgnoreLenIsInclusive(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+	raw := strings.Repeat("é", 12)
+
+	got := runScrub(t, flush("m-1", 0, true, raw), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m", "-ignore-len", "12")
+
+	if hits != 0 {
+		t.Errorf("the model was called %d times, want 0", hits)
+	}
+	if !strings.Contains(got, unmodifiedMarker+" did not revise short message") {
+		t.Errorf("output = %s, want a message exactly at the limit left alone", got)
+	}
+}
+
+func TestScrubRewritesJustPastIgnoreLen(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-dir", t.TempDir(), "-url", url, "-model", "m", "-ignore-len", "11")
+
+	if hits != 1 {
+		t.Errorf("the model was called %d times, want 1", hits)
+	}
+	if !strings.Contains(got, "plain english") {
+		t.Errorf("output = %s, want the translation", got)
 	}
 }
