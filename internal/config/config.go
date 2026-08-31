@@ -15,9 +15,6 @@ import (
 //go:embed session.md
 var sessionPrompt string
 
-//go:embed blurb.md
-var blurbPrompt string
-
 const ModelFileName = "model.json"
 
 type Prompt struct {
@@ -25,14 +22,10 @@ type Prompt struct {
 	Embedded string
 }
 
-var (
-	SessionPrompt = Prompt{Name: "session", Embedded: sessionPrompt}
-
-	BlurbPrompt = Prompt{Name: "blurb", Embedded: blurbPrompt}
-)
+var SessionPrompt = Prompt{Name: "session", Embedded: sessionPrompt}
 
 func Prompts() []Prompt {
-	return []Prompt{SessionPrompt, BlurbPrompt}
+	return []Prompt{SessionPrompt}
 }
 
 func (p Prompt) FileName() string { return p.Name + ".md" }
