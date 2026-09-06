@@ -733,3 +733,55 @@ func TestScrubRewritesJustPastIgnoreLen(t *testing.T) {
 		t.Errorf("output = %s, want the translation", got)
 	}
 }
+
+func TestScrubEchoPrintsEachPartAsItArrives(t *testing.T) {
+	got := runScrub(t, flush("m-1", 0, false, "a line\n"), "-claude", "-echo", "-dir", t.TempDir(), "-keep")
+
+	if !strings.Contains(got, `"displayContent":"*(vmt) original message:*\n\na line\n"`) {
+		t.Errorf("output = %s, want the delta echoed back under a header", got)
+	}
+}
+
+func TestScrubEchoStillRewritesOnTheFinalDelta(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-echo", "-dir", t.TempDir(), "-url", url, "-model", "m", "-ignore-len", "0")
+
+	if !strings.Contains(got, "seconds*\\n\\nplain english") {
+		t.Errorf("output = %s, want the translation under the status line", got)
+	}
+	if strings.Contains(got, bufferingNotice) {
+		t.Errorf("output = %s, want no buffering notice", got)
+	}
+}
+
+func TestScrubEchoKeepsTheFinalDelta(t *testing.T) {
+	hits := 0
+	url := fakeModel(t, "plain english", &hits)
+
+	got := runScrub(t, flush("m-1", 0, true, "a whole line\n"), "-claude", "-echo", "-dir", t.TempDir(), "-url", url, "-model", "m", "-ignore-len", "0")
+
+	if !strings.Contains(got, `"displayContent":"*(vmt) original message:*\n\na whole line\n\n*(vmt) rewrote in `) {
+		t.Errorf("output = %s, want the original above a tagged status line", got)
+	}
+	if !strings.Contains(got, "plain english") {
+		t.Errorf("output = %s, want the translation", got)
+	}
+}
+
+func TestScrubEchoKeepsTheFinalDeltaWhenUnchanged(t *testing.T) {
+	got := runScrub(t, flush("m-1", 0, true, "short\n"), "-claude", "-echo", "-dir", t.TempDir())
+
+	if !strings.Contains(got, `"displayContent":"*(vmt) original message:*\n\nshort\n\n*(vmt) unmodified: did not revise short message*`) {
+		t.Errorf("output = %s, want the final delta above the reason", got)
+	}
+}
+
+func TestScrubEchoNeedsClaude(t *testing.T) {
+	_, err := runScrubIdleErr(t, "-blurb", "-echo")
+
+	if err == nil || !strings.Contains(err.Error(), "-echo only works with -claude") {
+		t.Errorf("cmdScrub = %v, want it to refuse -echo", err)
+	}
+}
